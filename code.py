@@ -1,0 +1,343 @@
+import os
+import time
+import traceback
+
+import audiobusio
+import audiomixer
+import board
+import busio
+import digitalio
+import displayio
+import fourwire
+import pwmio
+import synthio
+import terminalio
+from adafruit_display_text import label
+from adafruit_st7735r import ST7735R
+
+WIDTH = 160
+HEIGHT = 128
+ROTATION = 270
+
+PIN_SCK = board.GP18
+PIN_MOSI = board.GP19
+PIN_MISO = board.GP16
+PIN_TFT_CS = board.GP20
+PIN_TFT_DC = board.GP22
+PIN_TFT_RST = board.GP26
+PIN_BL = board.GP17
+PIN_I2S_BCK = board.GP10
+PIN_I2S_WS = board.GP11
+PIN_I2S_DATA = board.GP9
+PIN_LED_R = board.GP4
+PIN_LED_L = board.GP28
+PIN_SD_CS = board.GP27
+
+BUTTON_PINS = {
+    "W": board.GP5,
+    "A": board.GP6,
+    "S": board.GP7,
+    "D": board.GP8,
+    "I": board.GP12,
+    "J": board.GP13,
+    "K": board.GP14,
+    "L": board.GP15,
+}
+
+C_BG = 0x101018
+C_PANEL = 0x1C1C2E
+C_TEXT = 0xE0E0FF
+C_DIM = 0x8888AA
+C_ACCENT = 0x7DF9FF
+C_ON = 0x4ADE80
+C_OFF = 0x555566
+C_SEL = 0x2E2E4A
+
+APP_DIR = "apps"
+
+display = None
+spi = None
+boot_label = None
+audio = None
+synth = None
+mixer = None
+led_r = None
+led_l = None
+buttons = {}
+settings = {"waveform": 0, "octave": 4, "volume": 0.8}
+SONGS_DIR = "songs"
+app_mods = {}
+
+
+def make_tilegrid(bitmap, pal, x=0, y=0):
+    try:
+        return displayio.TileGrid(bitmap, pal, x=x, y=y)
+    except TypeError:
+        pass
+    try:
+        return displayio.TileGrid(bitmap, pixel_shader=pal, x=x, y=y)
+    except TypeError:
+        pass
+    return displayio.TileGrid(bitmap=bitmap, pixel_shader=pal, x=x, y=y)
+
+
+def make_label(text, x, y, color=C_TEXT):
+    lb = label.Label(terminalio.FONT, text=text, color=color)
+    lb.x = x
+    lb.y = y
+    return lb
+
+
+def boot_msg(msg):
+    print("BOOT:", msg)
+    if boot_label is not None:
+        boot_label.text = ("BOOT " + msg)[:24]
+
+
+def init_display():
+    global display, spi, boot_label
+    displayio.release_displays()
+    bl = digitalio.DigitalInOut(PIN_BL)
+    bl.direction = digitalio.Direction.OUTPUT
+    bl.value = True
+    spi = busio.SPI(PIN_SCK, MOSI=PIN_MOSI, MISO=PIN_MISO)
+    bus = fourwire.FourWire(spi, command=PIN_TFT_DC, chip_select=PIN_TFT_CS, reset=PIN_TFT_RST)
+    display = ST7735R(bus, width=WIDTH, height=HEIGHT, rotation=ROTATION, bgr=True)
+    root = displayio.Group()
+    display.root_group = root
+    try:
+        display.auto_refresh = True
+    except Exception:
+        pass
+    pal = displayio.Palette(1)
+    pal[0] = C_BG
+    bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
+    bmp.fill(0)
+    root.append(make_tilegrid(bmp, pal))
+    root.append(make_label("SPRIG-OS", 2, 9, C_ACCENT))
+    boot_label = make_label("BOOT...", 2, 24, C_ON)
+    root.append(boot_label)
+    try:
+        display.refresh()
+    except Exception:
+        pass
+
+
+def load_settings():
+    try:
+        import json
+
+        with open("settings.json") as f:
+            settings.update(json.load(f))
+    except Exception:
+        pass
+
+
+def save_settings():
+    try:
+        import json
+
+        with open("settings.json", "w") as f:
+            json.dump(settings, f)
+    except Exception:
+        pass
+
+
+def init_storage():
+    global SONGS_DIR
+    try:
+        import sdcardio
+        import storage
+
+        sd = sdcardio.SDCard(spi, PIN_SD_CS)
+        vfs = storage.VfsFat(sd)
+        storage.mount(vfs, "/sd")
+        SONGS_DIR = "/sd/songs"
+    except Exception as e:
+        print("SD nicht erkannt, nutze internen Flash:", e)
+    try:
+        os.mkdir(SONGS_DIR)
+    except Exception:
+        pass
+
+
+def init_audio():
+    global audio, synth, mixer
+    audio = audiobusio.I2SOut(bit_clock=PIN_I2S_BCK, word_select=PIN_I2S_WS, data=PIN_I2S_DATA)
+    synth_cls = getattr(synthio, "Synthesizer", None) or getattr(synthio, "Synth", None)
+    if synth_cls is None:
+        raise AttributeError("synthio hat weder Synthesizer noch Synth")
+    synth = synth_cls(sample_rate=22050, channel_count=1)
+    mixer = audiomixer.Mixer(sample_rate=22050, channel_count=1, buffer_size=8192)
+    mixer.voice[0].play(synth)
+    audio.play(mixer)
+    mixer.voice[0].level = float(settings.get("volume", 0.8))
+    mixer.voice[1].level = float(settings.get("volume", 0.8))
+
+
+def init_inputs():
+    global led_r, led_l
+    led_r = pwmio.PWMOut(PIN_LED_R, frequency=1000, duty_cycle=0)
+    led_l = pwmio.PWMOut(PIN_LED_L, frequency=1000, duty_cycle=0)
+    for name, pin in BUTTON_PINS.items():
+        d = digitalio.DigitalInOut(pin)
+        d.direction = digitalio.Direction.INPUT
+        d.pull = digitalio.Pull.UP
+        buttons[name] = d
+
+
+def list_apps():
+    out = []
+    try:
+        for f in os.listdir(APP_DIR):
+            if f.endswith(".py") and not f.startswith("_"):
+                out.append(f[:-3])
+    except Exception as e:
+        print("apps-list Fehler:", e)
+    return sorted(out)
+
+
+def build_menu(names, sel):
+    g = displayio.Group()
+    bg_pal = displayio.Palette(1)
+    bg_pal[0] = C_BG
+    bg_bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
+    bg_bmp.fill(0)
+    g.append(make_tilegrid(bg_bmp, bg_pal))
+    head_pal = displayio.Palette(1)
+    head_pal[0] = C_PANEL
+    head_bmp = displayio.Bitmap(WIDTH, 15, 1)
+    head_bmp.fill(0)
+    g.append(make_tilegrid(head_bmp, head_pal, x=0, y=0))
+    g.append(make_label("SPRIG-OS", 2, 9, C_ACCENT))
+    src = "SD" if SONGS_DIR.startswith("/sd") else "FLASH"
+    g.append(make_label(src, 138, 9, C_DIM))
+    if not names:
+        g.append(make_label("keine Apps in /apps", 2, 40, C_DIM))
+    for i, name in enumerate(names):
+        y = 34 + i * 14
+        if i == sel:
+            sel_pal = displayio.Palette(1)
+            sel_pal[0] = C_SEL
+            sel_bmp = displayio.Bitmap(WIDTH - 4, 13, 1)
+            sel_bmp.fill(0)
+            g.append(make_tilegrid(sel_bmp, sel_pal, x=2, y=y - 10))
+            g.append(make_label("> " + name[:22], 6, y, C_ACCENT))
+        else:
+            g.append(make_label("  " + name[:22], 6, y, C_TEXT))
+    g.append(make_label("W/S waehlen  I starten", 2, 122, C_DIM))
+    return g
+
+
+def load_app(name):
+    if name in app_mods:
+        return app_mods[name]
+    pkg = __import__("apps." + name)
+    mod = getattr(pkg, name)
+    app_mods[name] = mod
+    return mod
+
+
+def show_error(msg):
+    if display is None:
+        return
+    try:
+        g = displayio.Group()
+        pal = displayio.Palette(1)
+        pal[0] = 0x330000
+        bmp = displayio.Bitmap(WIDTH, 20, 1)
+        bmp.fill(0)
+        g.append(make_tilegrid(bmp, pal, x=0, y=50))
+        g.append(make_label(msg[:24], 4, 63, 0xFF6B6B))
+        display.root_group = g
+    except Exception:
+        pass
+
+
+def menu_loop(ctx):
+    names = list_apps()
+    sel = 0
+    menu_root = None
+    try:
+        menu_root = build_menu(names, sel)
+        if display is not None:
+            display.root_group = menu_root
+    except Exception:
+        traceback.print_exc()
+    pressed_prev = set()
+    last_edge = {}
+    while True:
+        try:
+            now_pressed = {n for n, d in buttons.items() if not d.value}
+            t = time.monotonic()
+            edges = set()
+            for n in now_pressed - pressed_prev:
+                if t - last_edge.get(n, -1) > 0.04:
+                    edges.add(n)
+                    last_edge[n] = t
+            pressed_prev = now_pressed
+            if names and display is not None:
+                if "W" in edges or "S" in edges:
+                    sel = (sel + (-1 if "W" in edges else 1)) % len(names)
+                    try:
+                        menu_root = build_menu(names, sel)
+                        display.root_group = menu_root
+                    except Exception:
+                        traceback.print_exc()
+                elif "I" in edges:
+                    name = names[sel]
+                    print("starte App:", name)
+                    try:
+                        if led_r is not None:
+                            led_r.duty_cycle = 65535
+                        mod = load_app(name)
+                        mod.run(ctx)
+                    except Exception:
+                        traceback.print_exc()
+                        show_error("APP-FEHLER s. REPL")
+                        t0 = time.monotonic()
+                        while time.monotonic() - t0 < 1.5:
+                            time.sleep(0.05)
+                    try:
+                        menu_root = build_menu(names, sel)
+                        display.root_group = menu_root
+                    except Exception:
+                        traceback.print_exc()
+                    if led_r is not None:
+                        led_r.duty_cycle = 1200
+            if led_l is not None:
+                led_l.duty_cycle = 3000
+        except Exception as e:
+            print("menu error:", repr(e))
+        time.sleep(0.002)
+
+
+def boot():
+    for step in (init_display, load_settings, init_storage, init_audio, init_inputs):
+        try:
+            boot_msg(step.__name__)
+            step()
+        except Exception:
+            traceback.print_exc()
+    boot_msg("READY")
+    print("boot fertig, ui display:", display is not None)
+
+
+boot()
+
+ctx = {
+    "display": display,
+    "buttons": buttons,
+    "led_r": led_r,
+    "led_l": led_l,
+    "audio": audio,
+    "synth": synth,
+    "mixer": mixer,
+    "settings": settings,
+    "save_settings": save_settings,
+    "songs_dir": SONGS_DIR,
+    "width": WIDTH,
+    "height": HEIGHT,
+}
+
+menu_loop(ctx)
