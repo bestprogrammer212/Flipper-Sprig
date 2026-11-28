@@ -67,6 +67,8 @@ buttons = {}
 settings = {"waveform": 0, "octave": 4, "volume": 0.8}
 SONGS_DIR = "songs"
 app_mods = {}
+menu_hb = None
+ref_err_shown = False
 
 
 def make_tilegrid(bitmap, pal, x=0, y=0):
@@ -89,12 +91,15 @@ def make_label(text, x, y, color=C_TEXT):
 
 
 def screen_refresh():
+    global ref_err_shown
     if display is None:
         return
     try:
         display.refresh()
-    except Exception:
-        pass
+    except Exception as e:
+        if not ref_err_shown:
+            ref_err_shown = True
+            print("display.refresh() Fehler:", repr(e))
 
 
 def boot_msg(msg):
@@ -240,6 +245,9 @@ def build_menu(names, sel):
     acc_bmp.fill(0)
     g.append(make_tilegrid(acc_bmp, acc_pal, x=0, y=16))
     g.append(make_label("SPRIG-OS", 2, 11, C_ACCENT))
+    global menu_hb
+    menu_hb = make_label("*", 150, 11, C_ON)
+    g.append(menu_hb)
     src = "SD" if SONGS_DIR.startswith("/sd") else "FLASH"
     g.append(make_label("%d Apps %s" % (len(names), src), 92, 11, C_DIM))
     if not names:
@@ -337,9 +345,11 @@ def menu_loop(ctx):
                         led_r.duty_cycle = 1200
             if led_l is not None:
                 led_l.duty_cycle = 3000
-            if display is not None and t - last_ref > 0.25:
+            if display is not None:
                 screen_refresh()
-                last_ref = t
+                if menu_hb is not None and t - last_ref > 0.5:
+                    menu_hb.text = "*" if int(t * 2) % 2 == 0 else " "
+                    last_ref = t
         except Exception as e:
             print("menu error:", repr(e))
         time.sleep(0.002)
@@ -347,11 +357,13 @@ def menu_loop(ctx):
 
 def boot():
     for step in (init_display, load_settings, init_storage, init_audio, init_inputs):
+        boot_msg(step.__name__)
         try:
-            boot_msg(step.__name__)
             step()
+            boot_msg(step.__name__ + " ok")
         except Exception:
             traceback.print_exc()
+            boot_msg(step.__name__ + " FEHLER")
     boot_msg("READY")
     print("boot fertig, display ok:", display is not None)
 
