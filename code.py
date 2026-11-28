@@ -88,10 +88,20 @@ def make_label(text, x, y, color=C_TEXT):
     return lb
 
 
+def screen_refresh():
+    if display is None:
+        return
+    try:
+        display.refresh()
+    except Exception:
+        pass
+
+
 def boot_msg(msg):
     print("BOOT:", msg)
     if boot_label is not None:
         boot_label.text = ("BOOT " + msg)[:24]
+    screen_refresh()
 
 
 def init_display():
@@ -117,10 +127,7 @@ def init_display():
     root.append(make_label("SPRIG-OS", 2, 9, C_ACCENT))
     boot_label = make_label("BOOT...", 2, 24, C_ON)
     root.append(boot_label)
-    try:
-        display.refresh()
-    except Exception:
-        pass
+    screen_refresh()
 
 
 def load_settings():
@@ -197,6 +204,24 @@ def list_apps():
     return sorted(out)
 
 
+def load_app(name):
+    if name in app_mods:
+        return app_mods[name]
+    pkg = __import__("apps." + name)
+    mod = getattr(pkg, name)
+    app_mods[name] = mod
+    return mod
+
+
+def app_info(name):
+    try:
+        mod = load_app(name)
+        return getattr(mod, "TITLE", name), getattr(mod, "DESC", "")
+    except Exception:
+        traceback.print_exc()
+        return name, "(ladefehler)"
+
+
 def build_menu(names, sel):
     g = displayio.Group()
     bg_pal = displayio.Palette(1)
@@ -206,15 +231,21 @@ def build_menu(names, sel):
     g.append(make_tilegrid(bg_bmp, bg_pal))
     head_pal = displayio.Palette(1)
     head_pal[0] = C_PANEL
-    head_bmp = displayio.Bitmap(WIDTH, 15, 1)
+    head_bmp = displayio.Bitmap(WIDTH, 16, 1)
     head_bmp.fill(0)
     g.append(make_tilegrid(head_bmp, head_pal, x=0, y=0))
-    g.append(make_label("SPRIG-OS", 2, 9, C_ACCENT))
+    acc_pal = displayio.Palette(1)
+    acc_pal[0] = C_ACCENT
+    acc_bmp = displayio.Bitmap(WIDTH, 2, 1)
+    acc_bmp.fill(0)
+    g.append(make_tilegrid(acc_bmp, acc_pal, x=0, y=16))
+    g.append(make_label("SPRIG-OS", 2, 11, C_ACCENT))
     src = "SD" if SONGS_DIR.startswith("/sd") else "FLASH"
-    g.append(make_label(src, 138, 9, C_DIM))
+    g.append(make_label("%d Apps %s" % (len(names), src), 92, 11, C_DIM))
     if not names:
         g.append(make_label("keine Apps in /apps", 2, 40, C_DIM))
-    for i, name in enumerate(names):
+    max_rows = 6
+    for i, name in enumerate(names[:max_rows]):
         y = 34 + i * 14
         if i == sel:
             sel_pal = displayio.Palette(1)
@@ -225,17 +256,11 @@ def build_menu(names, sel):
             g.append(make_label("> " + name[:22], 6, y, C_ACCENT))
         else:
             g.append(make_label("  " + name[:22], 6, y, C_TEXT))
-    g.append(make_label("W/S waehlen  I starten", 2, 122, C_DIM))
+    if names:
+        title, desc = app_info(names[sel % len(names)])
+        g.append(make_label((title + ": " + desc)[:28], 2, 112, C_DIM))
+    g.append(make_label("W/S waehlen  I starten", 2, HEIGHT - 6, C_DIM))
     return g
-
-
-def load_app(name):
-    if name in app_mods:
-        return app_mods[name]
-    pkg = __import__("apps." + name)
-    mod = getattr(pkg, name)
-    app_mods[name] = mod
-    return mod
 
 
 def show_error(msg):
@@ -250,6 +275,7 @@ def show_error(msg):
         g.append(make_tilegrid(bmp, pal, x=0, y=50))
         g.append(make_label(msg[:24], 4, 63, 0xFF6B6B))
         display.root_group = g
+        screen_refresh()
     except Exception:
         pass
 
@@ -262,10 +288,12 @@ def menu_loop(ctx):
         menu_root = build_menu(names, sel)
         if display is not None:
             display.root_group = menu_root
+        screen_refresh()
     except Exception:
         traceback.print_exc()
     pressed_prev = set()
     last_edge = {}
+    last_ref = 0.0
     while True:
         try:
             now_pressed = {n for n, d in buttons.items() if not d.value}
@@ -282,6 +310,7 @@ def menu_loop(ctx):
                     try:
                         menu_root = build_menu(names, sel)
                         display.root_group = menu_root
+                        screen_refresh()
                     except Exception:
                         traceback.print_exc()
                 elif "I" in edges:
@@ -301,12 +330,16 @@ def menu_loop(ctx):
                     try:
                         menu_root = build_menu(names, sel)
                         display.root_group = menu_root
+                        screen_refresh()
                     except Exception:
                         traceback.print_exc()
                     if led_r is not None:
                         led_r.duty_cycle = 1200
             if led_l is not None:
                 led_l.duty_cycle = 3000
+            if display is not None and t - last_ref > 0.25:
+                screen_refresh()
+                last_ref = t
         except Exception as e:
             print("menu error:", repr(e))
         time.sleep(0.002)
@@ -320,7 +353,7 @@ def boot():
         except Exception:
             traceback.print_exc()
     boot_msg("READY")
-    print("boot fertig, ui display:", display is not None)
+    print("boot fertig, display ok:", display is not None)
 
 
 boot()

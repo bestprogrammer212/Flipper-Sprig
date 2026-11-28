@@ -8,8 +8,12 @@ Flipper-Style-Launcher mit Apps im Ordner `apps/`. Erste App: `synth` (interakti
 code.py            Launcher (Menue, Boot, Audio, SD, Tasten)
 settings.json      wird automatisch angelegt (waveform/octave/volume)
 apps/__init__.py   leer
-apps/_common.py    gemeinsame Helper/Farben (wird nicht als App gelistet,_PREFIX "_")
-apps/synth.py      Synth-App
+apps/_common.py    gemeinsame Helper/Farben/Pad (Prefix "_" = keine App)
+apps/synth.py      Synth
+apps/snake.py      Snake-Spiel
+apps/pong.py       Pong gegen CPU
+apps/dice.py       Wuerfel
+apps/leds.py       LED-Steuerung (PWM)
 songs/             WAV-Songs (SD-Karte: /sd/songs, sonst interner Flash)
 ```
 
@@ -35,13 +39,20 @@ CircuitPython-UF2 für RP2040 zuerst flashen (circuitpython.org), dann die Libs 
 
 ## Bedienung
 
-Launcher-Menü: **W/S** = App wählen, **I** = starten.
+Launcher-Menü: **W/S** = App wählen (mit Beschreibung unten), **I** = starten.
+In jeder App: **L 1 Sekunde halten** = zurück zum Menü.
 
 App `synth`:
 - **PLAY-Modus:** W/A/S/D/I/J/K = 7 Halbtöne (chromatisch) ab aktueller Oktave
-- **L kurz** = PLAY/EDIT umschalten, **L halten (1 s)** = zurück zum Menü
+- **L kurz** = PLAY/EDIT umschalten, **L 1 s halten** = zurück zum Menü
 - **EDIT:** W/S = Oktave, A/D = Waveform (SAW/SQR/SIN/TRI/NOI), I/J = Song wählen, K = Song play/stop
 - Display: Status (SD/FLASH + Song), Oszilloskop, Klavier mit 25 Tasten, gespielte Noten
+
+Andere Apps:
+- **snake:** W/A/S/D = Richtung, I = Pause/Neustart
+- **pong:** W/S = Schlaeger, I = Aufschlag/Pause, bis 5 Punkte
+- **dice:** beliebige Taste (I) = wuerfeln, History unten
+- **leds:** W/S = linke LED, A/D = rechte LED, K = Blink, I = aus
 
 ## Songs
 
@@ -57,10 +68,20 @@ ffmpeg -i input.mp3 -ar 22050 -ac 1 -c:a pcm_s16le output.wav
 `apps/meineapp.py` anlegen mit:
 
 ```python
+from apps._common import Pad, make_screen, make_label, screen_refresh, ...
+
+TITLE = "Meine App"
+DESC = "kurze Beschreibung fürs Menü"
+
 def run(ctx):
     # ctx: display, buttons, led_r, led_l, audio, synth, mixer,
     #      settings, save_settings, songs_dir, width, height
-    ...
+    pad = Pad(ctx["buttons"])
+    while True:
+        now, edges, t, exit_req = pad.poll()   # exit_req = L 1s gehalten
+        if exit_req:
+            break
+        ...
 ```
 
 Dateien mit `_` am Anfang (z. B. `_common.py`) werden nicht als App angezeigt.

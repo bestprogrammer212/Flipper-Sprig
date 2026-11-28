@@ -2,6 +2,7 @@ import array
 import math
 import os
 import random
+import time
 
 import displayio
 import synthio
@@ -24,6 +25,8 @@ C_KEY_B_HIT = 0xFF6B6B
 C_ON = 0x4ADE80
 C_OFF = 0x555566
 C_SEL = 0x2E2E4A
+C_WARN = 0xFFD166
+C_BAD = 0xFF6B6B
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 SCALE = [0, 1, 2, 3, 4, 5, 6]
@@ -32,6 +35,41 @@ WHITE_NAMES = "CDEFGAB"
 
 def mtof(m):
     return 440.0 * 2.0 ** ((m - 69) / 12.0)
+
+
+def screen_refresh(display):
+    if display is None:
+        return
+    try:
+        display.refresh()
+    except Exception:
+        pass
+
+
+class Pad:
+    def __init__(self, buttons):
+        self.buttons = buttons
+        self.prev = set()
+        self.last = {}
+        self.l_down = -1.0
+
+    def poll(self):
+        now = {n for n, d in self.buttons.items() if not d.value}
+        t = time.monotonic()
+        edges = set()
+        for n in now - self.prev:
+            if t - self.last.get(n, -1) > 0.04:
+                edges.add(n)
+                self.last[n] = t
+        if "L" in edges:
+            self.l_down = t
+        exit_req = False
+        if "L" not in now and self.l_down >= 0.0:
+            if t - self.l_down >= 1.0:
+                exit_req = True
+            self.l_down = -1.0
+        self.prev = now
+        return now, edges, t, exit_req
 
 
 def make_waveform(kind):
@@ -98,3 +136,21 @@ def list_songs(d):
         return sorted(n for n in os.listdir(d) if n.lower().endswith(".wav"))
     except Exception:
         return []
+
+
+def make_screen(display, depth=4):
+    g = displayio.Group()
+    display.root_group = g
+    bmp = displayio.Bitmap(WIDTH, HEIGHT, depth)
+    pal = displayio.Palette(depth)
+    pal[0] = C_BG
+    pal[1] = C_ACCENT
+    pal[2] = C_BAD
+    pal[3] = C_TEXT
+    if depth > 4:
+        pal[4] = C_WARN
+        pal[5] = C_PANEL
+        pal[6] = C_ON
+    bmp.fill(0)
+    g.append(make_tilegrid(bmp, pal))
+    return g, bmp, pal
