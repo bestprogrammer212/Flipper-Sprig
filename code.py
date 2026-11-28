@@ -69,6 +69,8 @@ SONGS_DIR = "songs"
 app_mods = {}
 menu_hb = None
 ref_err_shown = False
+audio_playing = False
+last_screen_ref = 0.0
 
 
 def make_tilegrid(bitmap, pal, x=0, y=0):
@@ -91,9 +93,13 @@ def make_label(text, x, y, color=C_TEXT):
 
 
 def screen_refresh():
-    global ref_err_shown
+    global ref_err_shown, last_screen_ref
     if display is None:
         return
+    t = time.monotonic()
+    if audio_playing and t - last_screen_ref < 0.1:
+        return
+    last_screen_ref = t
     try:
         display.refresh()
     except Exception as e:
@@ -174,17 +180,41 @@ def init_storage():
 
 
 def init_audio():
-    global audio, synth, mixer
-    audio = audiobusio.I2SOut(bit_clock=PIN_I2S_BCK, word_select=PIN_I2S_WS, data=PIN_I2S_DATA)
+    global synth, mixer
     synth_cls = getattr(synthio, "Synthesizer", None) or getattr(synthio, "Synth", None)
     if synth_cls is None:
         raise AttributeError("synthio hat weder Synthesizer noch Synth")
     synth = synth_cls(sample_rate=22050, channel_count=1)
     mixer = audiomixer.Mixer(sample_rate=22050, channel_count=1, buffer_size=8192)
     mixer.voice[0].play(synth)
-    audio.play(mixer)
     mixer.voice[0].level = float(settings.get("volume", 0.8))
     mixer.voice[1].level = float(settings.get("volume", 0.8))
+
+
+def audio_start():
+    global audio, audio_playing
+    if audio_playing or mixer is None:
+        return
+    try:
+        if audio is None:
+            audio = audiobusio.I2SOut(bit_clock=PIN_I2S_BCK, word_select=PIN_I2S_WS, data=PIN_I2S_DATA)
+        audio.play(mixer)
+        audio_playing = True
+        print("audio gestartet")
+    except Exception:
+        traceback.print_exc()
+
+
+def audio_stop():
+    global audio_playing
+    if not audio_playing or audio is None:
+        return
+    try:
+        audio.pause()
+    except Exception:
+        pass
+    audio_playing = False
+    print("audio pausiert")
 
 
 def init_inputs():
@@ -335,6 +365,7 @@ def menu_loop(ctx):
                         t0 = time.monotonic()
                         while time.monotonic() - t0 < 1.5:
                             time.sleep(0.05)
+                    audio_stop()
                     try:
                         menu_root = build_menu(names, sel)
                         display.root_group = menu_root
@@ -356,7 +387,7 @@ def menu_loop(ctx):
 
 
 def boot():
-    for step in (init_display, load_settings, init_storage, init_audio, init_inputs):
+    for step in (init_display, load_settings, init_storage, init_inputs, init_audio):
         boot_msg(step.__name__)
         try:
             step()
@@ -383,6 +414,8 @@ ctx = {
     "songs_dir": SONGS_DIR,
     "width": WIDTH,
     "height": HEIGHT,
+    "audio_start": audio_start,
+    "audio_stop": audio_stop,
 }
 
 menu_loop(ctx)

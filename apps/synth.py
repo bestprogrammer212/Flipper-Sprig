@@ -46,6 +46,8 @@ def run(ctx):
     settings = ctx["settings"]
     save_settings = ctx["save_settings"]
     songs_dir = ctx["songs_dir"]
+    audio_start = ctx.get("audio_start")
+    audio_stop = ctx.get("audio_stop")
 
     if display is None:
         print("synth: kein Display")
@@ -166,6 +168,8 @@ def run(ctx):
         if synth is None:
             highlight(midi, True)
             return
+        if audio_start is not None:
+            audio_start()
         n = synthio.Note(
             frequency=mtof(midi),
             envelope=make_envelope(),
@@ -192,6 +196,8 @@ def run(ctx):
         if mixer is None:
             song_name = name
             return
+        if audio_start is not None:
+            audio_start()
         song_wave = audiocore.WaveFile(open(songs_dir + "/" + name, "rb"))
         mixer.voice[1].play(song_wave)
         song_name = name
@@ -283,6 +289,8 @@ def run(ctx):
                 refresh_info()
                 refresh_status()
 
+        if audio_stop is not None and not active and not song_name:
+            audio_stop()
         if t - last_status > 0.5:
             refresh_status()
             last_status = t
@@ -300,4 +308,6 @@ def run(ctx):
     for m in list(active):
         note_off(m)
     stop_song()
+    if audio_stop is not None:
+        audio_stop()
     print("synth beendet")
