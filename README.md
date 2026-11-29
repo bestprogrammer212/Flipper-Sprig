@@ -32,6 +32,10 @@ circup install adafruit_st7735r adafruit_display_text
 
 WICHTIG: komplettes Paket kopieren (`code.py` + `apps/` + `lib/`), alte Reste loeschen.
 
+**Display-Diagnose manuell:** `display_test.py` aufs CIRCUITPY kopieren und im REPL (Thonny) ausfuehren mit:
+`import display_test`  (oder Datei in `code.py` umbenennen). Testet Backlight, Roh-SPI-Fuellung
+(orange/gruen/blau) und displayio-Text – Ergebnis im REPL.
+
 **Display-Diagnose beim Boot (generic RP2040-UF2, also ohne `board.DISPLAY`):**
 - kurzer **ORANGE Blitz** beim Einschalten = Display + Backlight + SPI OK (Roh-Selbsttest direkt per SPI, Init-Sequenz aus der offiziellen `board.c`)
 - danach normaler Boot (`//SPRIGWARE` + Balken). Bleibt es danach schwarz: Software-Fehler -> `!! FEHLER !!` oder REPL (Thonny)
