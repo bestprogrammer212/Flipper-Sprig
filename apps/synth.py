@@ -313,8 +313,7 @@ class App:
                         self.play_song(self.songs[self.song_idx])
             self.refresh_info()
             self.refresh_status()
-        if self.audio_stop is not None and not self.active and not self.song_name:
-            self.audio_stop()
+        # audio laeuft durchgehend (kein audio_stop nach jeder Note -> kein Knallen)
         if t - self.last_status > 0.5:
             self.refresh_status()
             self.last_status = t
