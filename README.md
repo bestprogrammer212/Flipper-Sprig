@@ -1,23 +1,38 @@
-# Sprig-OS (CircuitPython für Hack Club Sprig)
+# Sprigware (picoware-style Firmware fuer Hack Club Sprig, RP2040)
 
-Flipper-Style-Launcher mit Apps im Ordner `apps/`. Erste App: `synth` (interaktiver Synthesizer).
+Adaptiert von [jblanked/picoware](https://github.com/jblanked/picoware) (CircuitPython-Variante)
+fuer die Sprig-Hardware: ViewManager/View-Modell, AppLoader, Desktop-Launcher mit
+Icon-Grid + Listenansicht, Splash-Animation, Alert-Dialoge – auf Basis von displayio
+(picowares eigene C-Module `picoware_lcd`/`picoware_boards` existieren nur in dessen
+Custom-Builds, deshalb Spreig-spezifische displayio-Implementierung).
 
 ## Dateien auf das CIRCUITPY-Laufwerk
 
 ```
-code.py            Launcher (Menue, Boot, Audio, SD, Tasten)
-settings.json      wird automatisch angelegt (waveform/octave/volume)
-apps/__init__.py   leer
-apps/_common.py    gemeinsame Helper/Farben/Pad/ease_out (Prefix "_" = keine App)
-apps/synth.py      Synth (Klavier, Oszilloskop, Songs)
-apps/snake.py      Snake-Spiel
-apps/pong.py       Pong gegen CPU
-apps/dice.py       Wuerfel (mit Roll-Animation)
-apps/leds.py       LED-Steuerung (PWM-Balken)
-apps/clock.py      Uptime-Uhr (blinkender Doppelpunkt, Sekundenbalken)
-apps/selftest.py   Hardware-Check (Display/Tasten/Audio/SD + Piep)
-apps/settings.py   Einstellungen on-device (Waveform/Oktave/Volume, speichern)
-songs/             WAV-Songs (SD wird lazy gemountet: /sd/songs, sonst interner Flash)
+code.py                     Boot (mit Fortschrittsbalken) + ViewManager-Hauptschleife
+picoware/
+  system/
+    colors.py               TFT_* + App-Farben
+    vector.py               Vector + ease_out
+    buttons.py              BUTTON_* Konstanten + Sprig-Tastenbelegung
+    display.py              ST7735R-Init (Backlight zuerst!), refresh mit Audio-Throttle
+    input.py                init_buttons/init_leds, Pad (L-halten = exit), Input
+    audio.py                lazy I2S + synthio + Mixer (audio_start/audio_stop)
+    storage.py              settings.json + lazy SD (ensure_sd, nie beim Boot)
+    view.py                 View (start/run/stop, Fehler -> Alert -> back)
+    view_manager.py         ViewManager (add/switch_to/back/alert/run, refresh pro Frame)
+    app_loader.py           AppLoader: listet apps/, oeffnet apps als View
+  gui/
+    alert.py                Alert-Dialog (wartet auf L/I, refresht im Loop)
+    menu.py                 Menu/Liste mit Selektionsbalken (picoware gui.menu Stil)
+  applications/
+    desktop.py              Desktop-View: Splash "SPRIGWARE", 4x2 Icon-Grid mit
+                            animiertem Selektionsrahmen, K = Listenansicht, FPS/Heartbeat
+apps/
+  _common.py                ctx_of(vm), Pad, Farben, Waveforms, make_screen (Prefix "_" = keine App)
+  synth.py snake.py pong.py dice.py leds.py clock.py selftest.py settings.py
+settings.json               wird automatisch angelegt (waveform/octave/volume)
+songs/                      WAV-Songs (SD lazy: /sd/songs, sonst interner Flash)
 ```
 
 ## Bibliotheken (circup)
@@ -26,7 +41,7 @@ songs/             WAV-Songs (SD wird lazy gemountet: /sd/songs, sonst interner 
 circup install adafruit_st7735r adafruit_display_text
 ```
 
-CircuitPython-UF2 für RP2040 zuerst flashen (circuitpython.org), dann die Libs in `lib/`.
+CircuitPython-UF2 fuer RP2040 zuerst flashen (circuitpython.org), dann die Libs in `lib/`.
 
 ## Pinbelegung (Sprig-Board)
 
@@ -42,10 +57,11 @@ CircuitPython-UF2 für RP2040 zuerst flashen (circuitpython.org), dann die Libs 
 
 ## Bedienung
 
-Launcher-Menü (Flipper-Style Icon-Grid, 4x2 Kacheln):
-**W/A/S/D** = hoch/links/runter/rechts, **I** = App starten, animierter Auswahlrahmen,
-FPS- + Heartbeat-Anzeige oben rechts, App-Beschreibung unten.
-In jeder App: **L 1 Sekunde halten** = zurück zum Menü.
+Desktop (Flipper-Style Icon-Grid, 4x2 Kacheln):
+**W/A/S/D** = navigieren, **I** = App starten, **K** = Grid/Listenansicht umschalten.
+Oben rechts: FPS + Heartbeat; unten: App-Beschreibung. Splash-Animation beim ersten Start.
+In jeder App: **L 1 Sekunde halten** = zurueck zum Desktop (picoware-Protokoll: App ruft
+`view_manager.back()` auf).
 
 App `synth`:
 - **PLAY-Modus, 12 Tasten (chromatische Oktave):**
@@ -53,53 +69,75 @@ App `synth`:
   - links allein: W/A/S/D = Ton 5-8
   - **links + rechts gleichzeitig** (z. B. W+I, A+J): Ton 1-12 (4x3 Kombinationen)
   - Chorus-Effekt: pro Taste 2 leicht verstimmte Oszillatoren
-- **L kurz** = PLAY/EDIT umschalten, **L 1 s halten** = zurück zum Menü
-- **EDIT:** W/S = Oktave, A/D = Waveform (SAW/SQR/SIN/TRI/NOI), I/J = Song wählen, K = Song play/stop
+- **L kurz** = PLAY/EDIT umschalten, **L 1 s halten** = zurueck
+- **EDIT:** W/S = Oktave, A/D = Waveform (SAW/SQR/SIN/TRI/NOI), I/J = Song waehlen, K = play/stop
 - Display: Status (SD/FLASH + Song), Oszilloskop, Klavier mit 25 Tasten, gespielte Noten
 
-Andere Apps:
-- **snake:** W/A/S/D = Richtung, I = Pause/Neustart
-- **pong:** W/S = Schlaeger, I = Aufschlag/Pause, bis 5 Punkte
-- **dice:** beliebige Taste (I) = wuerfeln (mit Animation), History unten
-- **leds:** W/S = linke LED, A/D = rechte LED, K = Blink, I = aus
-- **clock:** Uptime-Uhr
-- **selftest:** I = Piep-Test, zeigt OK/FAIL pro Komponente
-- **settings:** W/S = Zeile, A/D = Wert, I = speichern (+Piep), Volume live
+Andere Apps: snake (WASD + I Pause), pong (W/S + I Aufschlag), dice (Taste = wuerfeln),
+leds (W/S links, A/D rechts, K Blink, I aus), clock (Uptime), selftest (I = Piep-Test),
+settings (W/S Zeile, A/D Wert, I speichern + Piep, Volume live).
 
-UI/Animationen: Boot mit Fortschrittsbalken, Menue mit gleitendem Selektionsbalken,
-Header-Scanner und blinkendem Heartbeat. Display refresht in jeder Loop-Iteration
-(während Audio laeuft auf 10 fps begrenzt, RP2040 I2S/DMA-Konflikt).
+Display refresht in **jeder** ViewManager-Loop-Iteration (waehrend Audio laeuft auf 10 fps
+begrenzt – RP2040 I2S/DMA vs. Display-Refresh). Boot-Steps sind einzeln try/except-gekapselt:
+bei Display-Fehler bootet das Geraet trotzdem weiter und meldet alles im REPL.
 
 ## Songs
 
-microSD (FAT32) in den Slot des TFT-Moduls → `/sd/songs/*.wav`; ohne SD: `songs/` im internen Flash.
-SD wird **nicht mehr beim Boot** angefasst (RP2040: SD auf SPI0 kann den Display-Refresh stören),
-sondern erst wenn eine App Songs braucht (`ensure_sd()`). Falls eine Karte steckt und etwas hängt: Karte ziehen.
-Empfohlen: 16-bit PCM, 22050 Hz, mono:
+microSD (FAT32) in den Slot des TFT-Moduls -> `/sd/songs/*.wav`; ohne SD: `songs/` im internen
+Flash. SD wird **nicht beim Boot** angefasst (RP2040: SD auf SPI0 kann den Display-Refresh
+stoeren), sondern erst wenn eine App Songs braucht (`ensure_sd()`). 16-bit PCM, 22050 Hz, mono:
 
 ```
 ffmpeg -i input.mp3 -ar 22050 -ac 1 -c:a pcm_s16le output.wav
 ```
 
-## Neue App hinzufügen
+## Neue App hinzufuegen (picoware-App-Protokoll)
 
-`apps/meineapp.py` anlegen mit:
+`apps/meineapp.py` anlegen – picoware-kompatibel mit `start(view_manager)` / `run(view_manager)`
+(nicht-blockierend, eine Frame pro Aufruf) / `stop(view_manager)`:
 
 ```python
-from apps._common import Pad, make_screen, make_label, screen_refresh, ...
+import gc, traceback
+from apps._common import Pad, ctx_of, make_screen, make_label, screen_refresh
 
 TITLE = "Meine App"
-DESC = "kurze Beschreibung fürs Menü"
+DESC = "kurze Beschreibung fuers Menue"
 
-def run(ctx):
-    # ctx: display, buttons, led_r, led_l, audio, synth, mixer,
-    #      settings, save_settings, songs_dir, width, height
-    pad = Pad(ctx["buttons"])
-    while True:
-        now, edges, t, exit_req = pad.poll()   # exit_req = L 1s gehalten
+_app = {}
+
+class App:
+    def __init__(self, ctx):
+        self.pad = Pad(ctx["buttons"])
+        self.g, self.bmp, self.pal = make_screen(ctx["display"], 4)
+        ...  # UI bauen
+    def frame(self):
+        now, edges, t, exit_req = self.pad.poll()
         if exit_req:
-            break
+            return True          # True = App beenden
+        ...                      # eine Frame-Logik
+        return False
+    def cleanup(self):
         ...
+
+def start(vm):
+    try:
+        _app["a"] = App(ctx_of(vm))   # ctx wie frueher: display, buttons, synth, ...
+        return True
+    except Exception:
+        traceback.print_exc()
+        return False
+
+def run(vm):
+    a = _app.get("a")
+    if a is not None and a.frame():
+        vm.back()                    # zurueck zum Desktop
+
+def stop(vm):
+    a = _app.pop("a", None)
+    if a is not None:
+        try: a.cleanup()
+        except Exception: traceback.print_exc()
+    gc.collect()
 ```
 
 Dateien mit `_` am Anfang (z. B. `_common.py`) werden nicht als App angezeigt.

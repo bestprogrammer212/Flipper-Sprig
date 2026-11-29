@@ -1,5 +1,7 @@
+import gc
 import random
 import time
+import traceback
 
 from apps._common import (
     C_ACCENT,
@@ -8,6 +10,7 @@ from apps._common import (
     HEIGHT,
     WIDTH,
     Pad,
+    ctx_of,
     make_label,
     make_screen,
     screen_refresh,
@@ -32,54 +35,84 @@ OX = (WIDTH - SIZE) // 2
 OY = 24
 
 
-def run(ctx):
-    display = ctx["display"]
-    if display is None:
-        return
-    pad = Pad(ctx["buttons"])
-    g, bmp, pal = make_screen(display, 4)
-    title = make_label("WUERFEL", 2, 12, C_ACCENT)
-    hist_label = make_label("", 2, HEIGHT - 8, C_DIM)
-    val_label = make_label("I = wuerfeln", 30, 100, C_TEXT)
-    g.append(title)
-    g.append(hist_label)
-    g.append(val_label)
+class App:
+    def __init__(self, ctx):
+        self.ctx = ctx
+        display = ctx["display"]
+        self.display = display
+        self.pad = Pad(ctx["buttons"])
+        self.g, self.bmp, self.pal = make_screen(display, 4)
+        self.g.append(make_label("WUERFEL", 2, 12, C_ACCENT))
+        self.hist_label = make_label("", 2, HEIGHT - 8, C_DIM)
+        self.val_label = make_label("I = wuerfeln", 30, 100, C_TEXT)
+        self.g.append(self.hist_label)
+        self.g.append(self.val_label)
+        self.history = []
+        self.last_draw = 0.0
+        self.value = 0
+        self.pending = 0
+        self.rolling_until = 0.0
+        self.committed = True
 
-    history = []
-    last_draw = 0.0
-    value = 0
-    pending = 0
-    rolling_until = 0.0
-    committed = True
-    while True:
-        now, edges, t, exit_req = pad.poll()
+    def frame(self):
+        now, edges, t, exit_req = self.pad.poll()
         if exit_req:
-            break
-        if "I" in edges or "W" in edges or "A" in edges or "S" in edges or "D" in edges or "J" in edges or "K" in edges:
-            pending = random.randint(1, 6)
-            rolling_until = t + 0.4
-            committed = False
-        if t - last_draw > 0.05:
-            last_draw = t
-            bmp.fill(0)
-            if t < rolling_until:
-                value = random.randint(1, 6)
-            elif not committed:
-                value = pending
-                history.insert(0, value)
-                history = history[:8]
-                committed = True
-            if value:
-                for gx, gy in FACES[value]:
+            return True
+        if any(b in edges for b in ("I", "W", "A", "S", "D", "J", "K")):
+            self.pending = random.randint(1, 6)
+            self.rolling_until = t + 0.4
+            self.committed = False
+        if t - self.last_draw > 0.05:
+            self.last_draw = t
+            self.bmp.fill(0)
+            if t < self.rolling_until:
+                self.value = random.randint(1, 6)
+            elif not self.committed:
+                self.value = self.pending
+                self.history.insert(0, self.value)
+                self.history = self.history[:8]
+                self.committed = True
+            if self.value:
+                for gx, gy in FACES[self.value]:
                     cx = OX + 4 + gx * DOT + DOT // 2
                     cy = OY + 4 + gy * DOT + DOT // 2
                     for x in range(DOT - 4):
                         for y in range(DOT - 4):
-                            bmp[cx - (DOT - 4) // 2 + x, cy - (DOT - 4) // 2 + y] = 1
-                val_label.text = ""
+                            self.bmp[cx - (DOT - 4) // 2 + x, cy - (DOT - 4) // 2 + y] = 1
+                self.val_label.text = ""
             else:
-                val_label.text = "I = wuerfeln"
-            hist_label.text = "letzte: " + " ".join(str(v) for v in history)[:24]
-            screen_refresh(display)
-        time.sleep(0.002)
-    print("wuerfel beendet")
+                self.val_label.text = "I = wuerfeln"
+            self.hist_label.text = "letzte: " + " ".join(str(v) for v in self.history)[:24]
+            screen_refresh(self.display)
+        return False
+
+    def cleanup(self):
+        print("wuerfel beendet")
+
+
+_app = {}
+
+
+def start(vm):
+    try:
+        _app["a"] = App(ctx_of(vm))
+        return True
+    except Exception:
+        traceback.print_exc()
+        return False
+
+
+def run(vm):
+    a = _app.get("a")
+    if a is not None and a.frame():
+        vm.back()
+
+
+def stop(vm):
+    a = _app.pop("a", None)
+    if a is not None:
+        try:
+            a.cleanup()
+        except Exception:
+            traceback.print_exc()
+    gc.collect()

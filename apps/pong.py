@@ -1,5 +1,7 @@
+import gc
 import random
 import time
+import traceback
 
 from apps._common import (
     C_ACCENT,
@@ -8,6 +10,7 @@ from apps._common import (
     HEIGHT,
     WIDTH,
     Pad,
+    ctx_of,
     make_label,
     make_screen,
     screen_refresh,
@@ -21,91 +24,127 @@ PADDLE_H = 26
 BALL = 5
 
 
-def run(ctx):
-    display = ctx["display"]
-    if display is None:
-        return
-    pad = Pad(ctx["buttons"])
-    g, bmp, pal = make_screen(display, 4)
-    score_label = make_label("", 2, 10, C_TEXT)
-    msg_label = make_label("", 16, 70, C_WARN)
-    g.append(score_label)
-    g.append(msg_label)
+class App:
+    def __init__(self, ctx):
+        self.ctx = ctx
+        display = ctx["display"]
+        self.display = display
+        self.pad = Pad(ctx["buttons"])
+        self.g, self.bmp, self.pal = make_screen(display, 4)
+        self.score_label = make_label("", 2, 10, C_TEXT)
+        self.msg_label = make_label("", 16, 70, C_WARN)
+        self.g.append(self.score_label)
+        self.g.append(self.msg_label)
+        self.reset()
+        self.vx, self.vy = 0.0, 0.0
+        self.last = 0.0
+        self.last_draw = 0.0
 
-    def reset():
-        return 60, HEIGHT // 2 - PADDLE_H // 2, HEIGHT // 2, 60, 0, 0, True, 2.2
+    def reset(self):
+        self.py = 60
+        self.ay = HEIGHT // 2 - PADDLE_H // 2
+        self.bx = HEIGHT // 2
+        self.by = 60
+        self.ps = 0
+        self.as_ = 0
+        self.served = True
+        self.speed = 2.2
 
-    py, ay, bx, by, ps, as_, served, speed = reset()
-    vx, vy = 0.0, 0.0
-
-    def serve():
-        nonlocal bx, by, vx, vy, served
-        bx, by = WIDTH // 2, HEIGHT // 2
+    def serve(self):
+        self.bx, self.by = WIDTH // 2, HEIGHT // 2
         a = random.uniform(-0.6, 0.6)
-        vx = speed * (1 if random.random() < 0.5 else -1)
-        vy = speed * a
-        served = True
+        self.vx = self.speed * (1 if random.random() < 0.5 else -1)
+        self.vy = self.speed * a
+        self.served = True
 
-    last = 0.0
-    last_draw = 0.0
-    while True:
-        now, edges, t, exit_req = pad.poll()
+    def frame(self):
+        now, edges, t, exit_req = self.pad.poll()
         if exit_req:
-            break
+            return True
         if "I" in edges:
-            if not served:
-                serve()
+            if not self.served:
+                self.serve()
             else:
-                served = False
-                msg_label.text = "PAUSE - I = weiter"
-        if served:
-            if "W" in now and py > 0:
-                py -= 3
-            if "S" in now and py + PADDLE_H < HEIGHT:
-                py += 3
-            if t - last > 0.016:
-                last = t
-                bx += vx
-                by += vy
-                if by < 0 or by + BALL > HEIGHT:
-                    vy = -vy
-                    by = max(0, min(HEIGHT - BALL, by))
-                ay += max(-2.2, min(2.2, (by + BALL / 2) - (ay + PADDLE_H / 2)))
-                ay = max(0, min(HEIGHT - PADDLE_H, ay))
-                if vx < 0 and bx <= PADDLE_W + 2 and py <= by + BALL and by <= py + PADDLE_H:
-                    vx = -vx
-                    vy += random.uniform(-0.8, 0.8)
-                    speed = min(5.0, speed + 0.15)
-                if vx > 0 and bx + BALL >= WIDTH - PADDLE_W - 2 and ay <= by + BALL and by <= ay + PADDLE_H:
-                    vx = -vx
-                    vy += random.uniform(-0.8, 0.8)
-                    speed = min(5.0, speed + 0.15)
-                if bx < 0:
-                    as_ += 1
-                    served = False
-                elif bx > WIDTH:
-                    ps += 1
-                    served = False
-        if t - last_draw > 0.04:
-            last_draw = t
-            bmp.fill(0)
+                self.served = False
+                self.msg_label.text = "PAUSE - I = weiter"
+        if self.served:
+            if "W" in now and self.py > 0:
+                self.py -= 3
+            if "S" in now and self.py + PADDLE_H < HEIGHT:
+                self.py += 3
+            if t - self.last > 0.016:
+                self.last = t
+                self.bx += self.vx
+                self.by += self.vy
+                if self.by < 0 or self.by + BALL > HEIGHT:
+                    self.vy = -self.vy
+                    self.by = max(0, min(HEIGHT - BALL, self.by))
+                self.ay += max(-2.2, min(2.2, (self.by + BALL / 2) - (self.ay + PADDLE_H / 2)))
+                self.ay = max(0, min(HEIGHT - PADDLE_H, self.ay))
+                if self.vx < 0 and self.bx <= PADDLE_W + 2 and self.py <= self.by + BALL and self.by <= self.py + PADDLE_H:
+                    self.vx = -self.vx
+                    self.vy += random.uniform(-0.8, 0.8)
+                    self.speed = min(5.0, self.speed + 0.15)
+                if self.vx > 0 and self.bx + BALL >= WIDTH - PADDLE_W - 2 and self.ay <= self.by + BALL and self.by <= self.ay + PADDLE_H:
+                    self.vx = -self.vx
+                    self.vy += random.uniform(-0.8, 0.8)
+                    self.speed = min(5.0, self.speed + 0.15)
+                if self.bx < 0:
+                    self.as_ += 1
+                    self.served = False
+                elif self.bx > WIDTH:
+                    self.ps += 1
+                    self.served = False
+        if t - self.last_draw > 0.04:
+            self.last_draw = t
+            self.bmp.fill(0)
             for y in range(PADDLE_H):
                 for x in range(PADDLE_W):
-                    bmp[2 + x, py + y] = 1
-                    bmp[WIDTH - PADDLE_W - 2 + x, ay + y] = 1
-            if served:
+                    self.bmp[2 + x, self.py + y] = 1
+                    self.bmp[WIDTH - PADDLE_W - 2 + x, self.ay + y] = 1
+            if self.served:
                 for y in range(BALL):
                     for x in range(BALL):
-                        bmp[int(bx) + x, int(by) + y] = 3
-            score_label.text = "Du %d : %d CPU" % (ps, as_)
-            if not served and (ps < 5 and as_ < 5):
-                msg_label.text = "I = Aufschlag"
-            elif ps >= 5 or as_ >= 5:
-                msg_label.text = "SIEG!" if ps >= 5 else "VERLOREN - I neu"
+                        self.bmp[int(self.bx) + x, int(self.by) + y] = 3
+            self.score_label.text = "Du %d : %d CPU" % (self.ps, self.as_)
+            if not self.served and (self.ps < 5 and self.as_ < 5):
+                self.msg_label.text = "I = Aufschlag"
+            elif self.ps >= 5 or self.as_ >= 5:
+                self.msg_label.text = "SIEG!" if self.ps >= 5 else "VERLOREN - I neu"
                 if "I" in edges:
-                    py, ay, bx, by, ps, as_, served, speed = reset()
+                    self.reset()
             else:
-                msg_label.text = ""
-            screen_refresh(display)
-        time.sleep(0.002)
-    print("pong beendet %d:%d" % (ps, as_))
+                self.msg_label.text = ""
+            screen_refresh(self.display)
+        return False
+
+    def cleanup(self):
+        print("pong beendet %d:%d" % (self.ps, self.as_))
+
+
+_app = {}
+
+
+def start(vm):
+    try:
+        _app["a"] = App(ctx_of(vm))
+        return True
+    except Exception:
+        traceback.print_exc()
+        return False
+
+
+def run(vm):
+    a = _app.get("a")
+    if a is not None and a.frame():
+        vm.back()
+
+
+def stop(vm):
+    a = _app.pop("a", None)
+    if a is not None:
+        try:
+            a.cleanup()
+        except Exception:
+            traceback.print_exc()
+    gc.collect()

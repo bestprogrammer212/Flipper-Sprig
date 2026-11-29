@@ -1,4 +1,6 @@
+import gc
 import time
+import traceback
 
 from apps._common import (
     C_ACCENT,
@@ -8,6 +10,7 @@ from apps._common import (
     HEIGHT,
     WIDTH,
     Pad,
+    ctx_of,
     make_label,
     make_screen,
     screen_refresh,
@@ -19,66 +22,95 @@ DESC = "W/S links, A/D rechts, K Blink, I aus, L halten = Ende"
 STEP = 4096
 
 
-def run(ctx):
-    display = ctx["display"]
-    if display is None:
-        return
-    led_r = ctx["led_r"]
-    led_l = ctx["led_l"]
-    pad = Pad(ctx["buttons"])
-    g, bmp, pal = make_screen(display, 8)
-    title = make_label("LED-STEUERUNG", 2, 12, C_ACCENT)
-    lr_label = make_label("", 2, 50, C_TEXT)
-    ll_label = make_label("", 2, 90, C_TEXT)
-    hint = make_label("W/S links  A/D rechts  K Blink  I aus", 2, HEIGHT - 8, C_DIM)
-    g.append(title)
-    g.append(lr_label)
-    g.append(ll_label)
-    g.append(hint)
+class App:
+    def __init__(self, ctx):
+        self.ctx = ctx
+        display = ctx["display"]
+        self.display = display
+        self.led_r = ctx["led_r"]
+        self.led_l = ctx["led_l"]
+        self.pad = Pad(ctx["buttons"])
+        self.g, self.bmp, self.pal = make_screen(display, 8)
+        self.g.append(make_label("LED-STEUERUNG", 2, 12, C_ACCENT))
+        self.lr_label = make_label("", 2, 50, C_TEXT)
+        self.ll_label = make_label("", 2, 90, C_TEXT)
+        self.g.append(make_label("W/S links  A/D rechts  K Blink  I aus", 2, HEIGHT - 8, C_DIM))
+        self.g.append(self.lr_label)
+        self.g.append(self.ll_label)
+        self.duty_r = 0
+        self.duty_l = 0
+        self.blink = False
+        self.last_draw = 0.0
 
-    duty_r = 0
-    duty_l = 0
-    blink = False
-    last_draw = 0.0
-    while True:
-        now, edges, t, exit_req = pad.poll()
+    def frame(self):
+        now, edges, t, exit_req = self.pad.poll()
         if exit_req:
-            break
-        if "W" in now and duty_l > 0:
-            duty_l -= STEP
-        if "S" in now and duty_l < 65535:
-            duty_l += STEP
-        if "A" in now and duty_r > 0:
-            duty_r -= STEP
-        if "D" in now and duty_r < 65535:
-            duty_r += STEP
+            return True
+        if "W" in now and self.duty_l > 0:
+            self.duty_l -= STEP
+        if "S" in now and self.duty_l < 65535:
+            self.duty_l += STEP
+        if "A" in now and self.duty_r > 0:
+            self.duty_r -= STEP
+        if "D" in now and self.duty_r < 65535:
+            self.duty_r += STEP
         if "K" in edges:
-            blink = not blink
+            self.blink = not self.blink
         if "I" in edges:
-            duty_r = 0
-            duty_l = 0
-            blink = False
-        if blink:
-            duty_r = 65535 if int(t * 4) % 2 == 0 else 0
-            duty_l = 0 if int(t * 4) % 2 == 0 else 65535
-        if led_r is not None:
-            led_r.duty_cycle = duty_r
-        if led_l is not None:
-            led_l.duty_cycle = duty_l
-        if t - last_draw > 0.08:
-            last_draw = t
-            bmp.fill(0)
+            self.duty_r = 0
+            self.duty_l = 0
+            self.blink = False
+        if self.blink:
+            self.duty_r = 65535 if int(t * 4) % 2 == 0 else 0
+            self.duty_l = 0 if int(t * 4) % 2 == 0 else 65535
+        if self.led_r is not None:
+            self.led_r.duty_cycle = self.duty_r
+        if self.led_l is not None:
+            self.led_l.duty_cycle = self.duty_l
+        if t - self.last_draw > 0.08:
+            self.last_draw = t
+            self.bmp.fill(0)
             for x in range(WIDTH - 20):
-                if x < (WIDTH - 20) * duty_r // 65535:
-                    bmp[10 + x, 60] = 2
-                if x < (WIDTH - 20) * duty_l // 65535:
-                    bmp[10 + x, 100] = 6
-            lr_label.text = "rechts (A/D): %3d%% %s" % (duty_r * 100 // 65535, "BLINK" if blink else "")
-            ll_label.text = "links  (W/S): %3d%%" % (duty_l * 100 // 65535)
-            screen_refresh(display)
-        time.sleep(0.002)
-    if led_r is not None:
-        led_r.duty_cycle = 0
-    if led_l is not None:
-        led_l.duty_cycle = 0
-    print("leds beendet")
+                if x < (WIDTH - 20) * self.duty_r // 65535:
+                    self.bmp[10 + x, 60] = 2
+                if x < (WIDTH - 20) * self.duty_l // 65535:
+                    self.bmp[10 + x, 100] = 6
+            self.lr_label.text = "rechts (A/D): %3d%% %s" % (self.duty_r * 100 // 65535, "BLINK" if self.blink else "")
+            self.ll_label.text = "links  (W/S): %3d%%" % (self.duty_l * 100 // 65535)
+            screen_refresh(self.display)
+        return False
+
+    def cleanup(self):
+        if self.led_r is not None:
+            self.led_r.duty_cycle = 0
+        if self.led_l is not None:
+            self.led_l.duty_cycle = 0
+        print("leds beendet")
+
+
+_app = {}
+
+
+def start(vm):
+    try:
+        _app["a"] = App(ctx_of(vm))
+        return True
+    except Exception:
+        traceback.print_exc()
+        return False
+
+
+def run(vm):
+    a = _app.get("a")
+    if a is not None and a.frame():
+        vm.back()
+
+
+def stop(vm):
+    a = _app.pop("a", None)
+    if a is not None:
+        try:
+            a.cleanup()
+        except Exception:
+            traceback.print_exc()
+    gc.collect()

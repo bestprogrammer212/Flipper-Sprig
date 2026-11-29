@@ -1,5 +1,7 @@
+import gc
 import os
 import time
+import traceback
 
 import synthio
 
@@ -11,6 +13,7 @@ from apps._common import (
     C_TEXT,
     HEIGHT,
     Pad,
+    ctx_of,
     make_label,
     make_screen,
     mtof,
@@ -21,29 +24,30 @@ TITLE = "Selftest"
 DESC = "prueft Display/Tasten/Audio/SD, I = Piep, L halten = Ende"
 
 
-def run(ctx):
-    display = ctx["display"]
-    if display is None:
-        print("selftest: kein Display")
-        return
-    pad = Pad(ctx["buttons"])
-    g, bmp, pal = make_screen(display, 8)
-    title = make_label("SELFTEST", 2, 12, C_ACCENT)
-    rows = []
-    for i in range(6):
-        rows.append(make_label("", 2, 30 + i * 13, C_TEXT))
-    summary = make_label("", 2, HEIGHT - 8, C_ON)
-    g.append(title)
-    for r in rows:
-        g.append(r)
-    g.append(summary)
+class App:
+    def __init__(self, ctx):
+        self.ctx = ctx
+        display = ctx["display"]
+        self.display = display
+        self.pad = Pad(ctx["buttons"])
+        self.g, self.bmp, self.pal = make_screen(display, 8)
+        self.g.append(make_label("SELFTEST", 2, 12, C_ACCENT))
+        self.rows = []
+        for i in range(6):
+            r = make_label("", 2, 30 + i * 13, C_TEXT)
+            self.rows.append(r)
+            self.g.append(r)
+        self.summary = make_label("", 2, HEIGHT - 8, C_ON)
+        self.g.append(self.summary)
+        self.audio_start = ctx.get("audio_start")
+        self.audio_stop = ctx.get("audio_stop")
+        self.last_draw = 0.0
+        self.results = self.do_checks(False)
 
-    audio_start = ctx.get("audio_start")
-    audio_stop = ctx.get("audio_stop")
-
-    def do_checks(beep):
+    def do_checks(self, beep):
+        ctx = self.ctx
         results = []
-        results.append(("Display", display is not None))
+        results.append(("Display", self.display is not None))
         results.append(("Tasten x8", len(ctx.get("buttons", {})) == 8))
         synth = ctx.get("synth")
         mixer = ctx.get("mixer")
@@ -57,9 +61,9 @@ def run(ctx):
         except Exception:
             results.append(("SongsDir", False))
         ok_audio = False
-        if beep and synth is not None and audio_start is not None:
+        if beep and synth is not None and self.audio_start is not None:
             try:
-                audio_start()
+                self.audio_start()
                 n = synthio.Note(
                     frequency=mtof(81),
                     envelope=synthio.Envelope(attack_time=0.01, decay_time=0.2, sustain_level=0.6, release_time=0.2),
@@ -69,41 +73,69 @@ def run(ctx):
                 synth.press(n)
                 time.sleep(0.25)
                 synth.release(n)
-                if audio_stop is not None:
-                    audio_stop()
+                if self.audio_stop is not None:
+                    self.audio_stop()
                 ok_audio = True
             except Exception as e:
                 print("beep Fehler:", repr(e))
         results.append(("Audio-Piep", ok_audio if beep else None))
         return results
 
-    last_draw = 0.0
-    results = do_checks(False)
-    while True:
-        now, edges, t, exit_req = pad.poll()
+    def frame(self):
+        now, edges, t, exit_req = self.pad.poll()
         if exit_req:
-            break
+            return True
         if "I" in edges:
-            results = do_checks(True)
-        if t - last_draw > 0.1:
-            last_draw = t
-            bmp.fill(0)
+            self.results = self.do_checks(True)
+        if t - self.last_draw > 0.1:
+            self.last_draw = t
+            self.bmp.fill(0)
             fails = 0
-            for i, (name, ok) in enumerate(results):
-                if i >= len(rows):
+            for i, (name, ok) in enumerate(self.results):
+                if i >= len(self.rows):
                     break
                 if ok is None:
-                    rows[i].text = "%-10s --" % name
-                    rows[i].color = C_DIM
+                    self.rows[i].text = "%-10s --" % name
+                    self.rows[i].color = C_DIM
                 elif ok:
-                    rows[i].text = "%-10s OK" % name
-                    rows[i].color = C_ON
+                    self.rows[i].text = "%-10s OK" % name
+                    self.rows[i].color = C_ON
                 else:
-                    rows[i].text = "%-10s FAIL" % name
-                    rows[i].color = C_BAD
+                    self.rows[i].text = "%-10s FAIL" % name
+                    self.rows[i].color = C_BAD
                     fails += 1
-            summary.text = "ALLES OK" if fails == 0 else "%d FEHLER - siehe REPL" % fails
-            summary.color = C_ON if fails == 0 else C_BAD
-            screen_refresh(display)
-        time.sleep(0.002)
-    print("selftest beendet")
+            self.summary.text = "ALLES OK" if fails == 0 else "%d FEHLER - siehe REPL" % fails
+            self.summary.color = C_ON if fails == 0 else C_BAD
+            screen_refresh(self.display)
+        return False
+
+    def cleanup(self):
+        print("selftest beendet")
+
+
+_app = {}
+
+
+def start(vm):
+    try:
+        _app["a"] = App(ctx_of(vm))
+        return True
+    except Exception:
+        traceback.print_exc()
+        return False
+
+
+def run(vm):
+    a = _app.get("a")
+    if a is not None and a.frame():
+        vm.back()
+
+
+def stop(vm):
+    a = _app.pop("a", None)
+    if a is not None:
+        try:
+            a.cleanup()
+        except Exception:
+            traceback.print_exc()
+    gc.collect()

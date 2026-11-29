@@ -1,14 +1,16 @@
+import gc
 import time
+import traceback
 
 from apps._common import (
     C_ACCENT,
     C_DIM,
     C_ON,
-    C_SEL,
     C_TEXT,
     HEIGHT,
     Pad,
     WAVEFORMS,
+    ctx_of,
     make_label,
     make_screen,
     screen_refresh,
@@ -20,97 +22,128 @@ DESC = "W/S Reihe, A/D wert, I speichern, L halten Ende"
 ROWS = ["Waveform", "Oktave", "Volume"]
 
 
-def run(ctx):
-    display = ctx["display"]
-    if display is None:
-        return
-    pad = Pad(ctx["buttons"])
-    settings = ctx["settings"]
-    save = ctx["save_settings"]
-    audio_start = ctx.get("audio_start")
-    audio_stop = ctx.get("audio_stop")
+class App:
+    def __init__(self, ctx):
+        self.ctx = ctx
+        display = ctx["display"]
+        self.display = display
+        self.pad = Pad(ctx["buttons"])
+        self.settings = ctx["settings"]
+        self.save = ctx["save_settings"]
+        self.audio_start = ctx.get("audio_start")
+        self.audio_stop = ctx.get("audio_stop")
+        self.wf = int(self.settings.get("waveform", 0)) % len(WAVEFORMS)
+        self.octave = int(self.settings.get("octave", 4))
+        self.vol = float(self.settings.get("volume", 0.8))
+        self.sel = 0
+        self.g, self.bmp, self.pal = make_screen(display, 8)
+        self.g.append(make_label("SETTINGS", 2, 12, C_ACCENT))
+        self.row_labels = []
+        self.val_labels = []
+        for i, name in enumerate(ROWS):
+            y = 34 + i * 22
+            rl = make_label(name, 4, y, C_TEXT)
+            vl = make_label("", 100, y, C_ACCENT)
+            self.row_labels.append(rl)
+            self.val_labels.append(vl)
+            self.g.append(rl)
+            self.g.append(vl)
+        self.msg = make_label("", 2, HEIGHT - 8, C_ON)
+        self.g.append(self.msg)
+        self.row_paint()
+        self.val_text()
+        screen_refresh(display)
+        self.last_draw = 0.0
 
-    wf = int(settings.get("waveform", 0)) % len(WAVEFORMS)
-    octave = int(settings.get("octave", 4))
-    vol = float(settings.get("volume", 0.8))
-    sel = 0
-
-    g, bmp, pal = make_screen(display, 8)
-    g.append(make_label("SETTINGS", 2, 12, C_ACCENT))
-    row_labels = []
-    val_labels = []
-    for i, name in enumerate(ROWS):
-        y = 34 + i * 22
-        row_labels.append(make_label(name, 4, y, C_TEXT))
-        val_labels.append(make_label("", 100, y, C_ACCENT))
-        g.append(row_labels[-1])
-        g.append(val_labels[-1])
-    msg = make_label("", 2, HEIGHT - 8, C_ON)
-    g.append(msg)
-
-    def row_paint():
+    def row_paint(self):
         for i in range(len(ROWS)):
-            on = i == sel
-            row_labels[i].color = C_ACCENT if on else C_TEXT
-            row_labels[i].text = ("> " if on else "  ") + ROWS[i]
+            on = i == self.sel
+            self.row_labels[i].color = C_ACCENT if on else C_TEXT
+            self.row_labels[i].text = ("> " if on else "  ") + ROWS[i]
 
-    def val_text():
-        val_labels[0].text = WAVEFORMS[wf][0]
-        val_labels[1].text = "OCT%d" % octave
-        val_labels[2].text = "%d%%" % int(vol * 100)
+    def val_text(self):
+        self.val_labels[0].text = WAVEFORMS[self.wf][0]
+        self.val_labels[1].text = "OCT%d" % self.octave
+        self.val_labels[2].text = "%d%%" % int(self.vol * 100)
 
-    row_paint()
-    val_text()
-    screen_refresh(display)
-    last_draw = 0.0
-    while True:
-        now, edges, t, exit_req = pad.poll()
+    def frame(self):
+        now, edges, t, exit_req = self.pad.poll()
         if exit_req:
-            break
+            return True
         changed = False
         if "W" in edges:
-            sel = (sel - 1) % len(ROWS)
+            self.sel = (self.sel - 1) % len(ROWS)
             changed = True
         if "S" in edges:
-            sel = (sel + 1) % len(ROWS)
+            self.sel = (self.sel + 1) % len(ROWS)
             changed = True
         if "A" in edges or "D" in edges:
             d = 1 if "D" in edges else -1
-            if sel == 0:
-                wf = (wf + d) % len(WAVEFORMS)
-            elif sel == 1:
-                octave = max(1, min(7, octave + d))
+            if self.sel == 0:
+                self.wf = (self.wf + d) % len(WAVEFORMS)
+            elif self.sel == 1:
+                self.octave = max(1, min(7, self.octave + d))
             else:
-                vol = max(0.0, min(1.0, round(vol + d * 0.05, 2)))
+                self.vol = max(0.0, min(1.0, round(self.vol + d * 0.05, 2)))
             changed = True
         if "I" in edges:
-            settings["waveform"] = wf
-            settings["octave"] = octave
-            settings["volume"] = vol
-            save()
-            msg.text = "gespeichert!"
-            msg.color = C_ON
-            if ctx.get("mixer") is not None:
-                ctx["mixer"].voice[0].level = vol
-                ctx["mixer"].voice[1].level = vol
-            if audio_start is not None and ctx.get("synth") is not None:
+            self.settings["waveform"] = self.wf
+            self.settings["octave"] = self.octave
+            self.settings["volume"] = self.vol
+            self.save()
+            self.msg.text = "gespeichert!"
+            self.msg.color = C_ON
+            if self.ctx.get("mixer") is not None:
+                self.ctx["mixer"].voice[0].level = self.vol
+                self.ctx["mixer"].voice[1].level = self.vol
+            if self.audio_start is not None and self.ctx.get("synth") is not None:
                 import synthio
 
-                audio_start()
+                self.audio_start()
                 n = synthio.Note(frequency=880.0, amplitude=0.4, envelope=synthio.Envelope(attack_time=0.01, decay_time=0.2, sustain_level=0.6, release_time=0.2))
-                ctx["synth"].press(n)
+                self.ctx["synth"].press(n)
                 time.sleep(0.15)
-                ctx["synth"].release(n)
-                if audio_stop is not None:
-                    audio_stop()
+                self.ctx["synth"].release(n)
+                if self.audio_stop is not None:
+                    self.audio_stop()
             changed = True
         if changed:
-            row_paint()
-            val_text()
+            self.row_paint()
+            self.val_text()
             if "I" not in edges:
-                msg.text = ""
-        if changed or t - last_draw > 0.2:
-            last_draw = t
-            screen_refresh(display)
-        time.sleep(0.002)
-    print("settings beendet")
+                self.msg.text = ""
+        if changed or t - self.last_draw > 0.2:
+            self.last_draw = t
+            screen_refresh(self.display)
+        return False
+
+    def cleanup(self):
+        print("settings beendet")
+
+
+_app = {}
+
+
+def start(vm):
+    try:
+        _app["a"] = App(ctx_of(vm))
+        return True
+    except Exception:
+        traceback.print_exc()
+        return False
+
+
+def run(vm):
+    a = _app.get("a")
+    if a is not None and a.frame():
+        vm.back()
+
+
+def stop(vm):
+    a = _app.pop("a", None)
+    if a is not None:
+        try:
+            a.cleanup()
+        except Exception:
+            traceback.print_exc()
+    gc.collect()
