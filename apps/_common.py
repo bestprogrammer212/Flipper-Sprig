@@ -73,18 +73,24 @@ def make_label(text, x, y, color=C_TEXT, scale=1):
     return lb
 
 
+_scan_bmp = None
+_scan_pal = None
+
+
 def make_scanlines():
+    global _scan_bmp, _scan_pal
     try:
-        pal = displayio.Palette(2)
-        pal[0] = 0x000000
-        pal[1] = 0x000000
-        pal.transparent_index = 0
-        bmp = displayio.Bitmap(WIDTH, HEIGHT, 2)
-        bmp.fill(0)
-        for y in range(0, HEIGHT, 2):
-            for x in range(WIDTH):
-                bmp[x, y] = 1
-        return make_tilegrid(bmp, pal)
+        if _scan_bmp is None:
+            _scan_pal = displayio.Palette(2)
+            _scan_pal[0] = 0x000000
+            _scan_pal[1] = 0x000000
+            _scan_pal.transparent_index = 0
+            _scan_bmp = displayio.Bitmap(WIDTH, HEIGHT, 2)
+            _scan_bmp.fill(0)
+            for y in range(0, HEIGHT, 2):
+                for x in range(WIDTH):
+                    _scan_bmp[x, y] = 1
+        return make_tilegrid(_scan_bmp, _scan_pal)
     except Exception:
         return None
 

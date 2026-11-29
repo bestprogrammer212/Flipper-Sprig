@@ -54,7 +54,7 @@ Amber CRT Hacker-UI mit Scanline-Overlay. Boot: `//SPRIGWARE` + Fortschrittsbalk
 danach Splash-Animation. Launcher = **Karussell**: ausgewaehlte App als grosses 48x48
 Pixel-Icon in der Mitte, unten horizontal scrollende Mini-Leiste.
 **A/D** (oder W/S) blaettert (ease_out-Animation), **I** startet (Flash + Sweep-Animation),
-**K** = Listenansicht. Header: Titel + Scanner + Uptime-Uhr + FPS + Cursor.
+**K** = Listenansicht (scrollt bei mehr als 6 Apps mit). Header: Titel + Scanner + Uptime-Uhr + FPS + Cursor.
 In jeder App: **L 1 Sekunde halten** = zurueck zum Launcher.
 
 Synth: PLAY – rechts allein I/J/K = Ton 1-3, links allein W/A/S/D = Ton 5-8,
@@ -62,7 +62,9 @@ links+rechts kombiniert = 12 Tasten; Chorus (2 verstimmte Oszillatoren); L kurz 
 (W/S Oktave, A/D Waveform, I/J Song waehlen, K play/stop).
 
 Display refresht in **jedem Loop** (waehrend Audio auf 10 fps begrenzt). Audio (I2S) wird
-lazy gestartet. Boot-Steps sind einzeln try/except-gekapselt – bei Display-Fehler bootet das
+lazy gestartet. Speicher-Hygiene gegen Absturz nach laengerer Zeit: Scanline-Bitmap und
+Big-Icons werden nur einmal allokiert und wiederverwendet, gc.collect() alle 2 s + nach
+jedem App-Wechsel, Menu-Loop fängt Fehler ab und baut den Launcher neu auf. Boot-Steps sind einzeln try/except-gekapselt – bei Display-Fehler bootet das
 Geraet weiter und meldet alles im REPL.
 
 ## Neue App

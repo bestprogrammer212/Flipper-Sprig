@@ -572,9 +572,14 @@ def build_carousel(names, sel):
     g.append(big)
     name_lb = make_label("", 20, 76, C_ACCENT, scale=2)
     g.append(name_lb)
-    desc = make_label("", 2, 92, C_DIM)
+    desc = make_label("", 2, 96, C_DIM)
     g.append(desc)
-    g.append(make_label("A/D blaettern  I start  K Liste", 8, HEIGHT - 7, C_DIM))
+    big_bmps = {}
+    for name in names:
+        b = displayio.Bitmap(BIG, BIG, 2)
+        b.fill(0)
+        draw_icon(b, name, scale=3)
+        big_bmps[name] = b
     minis = []
     for i, name in enumerate(names):
         mp = displayio.Palette(2)
@@ -592,9 +597,11 @@ def build_carousel(names, sel):
     S.clear()
     S.update({
         "group": g, "names": names, "sel": sel, "sel_float": float(sel), "big_idx": -1,
-        "minis": minis, "big_tg": big, "big_pal": big_pal, "name_lb": name_lb, "desc": desc,
+        "minis": minis, "big_tg": big, "big_pal": big_pal, "big_bmps": big_bmps,
+        "name_lb": name_lb, "desc": desc,
         "acc": acc, "fps": fps, "hb": hb2, "clock": clock, "mode": "carousel",
-        "list_rows": None, "list_bar": None, "list_sel": 0, "t0": time.monotonic(), "anim": None,
+        "list_rows": None, "list_bar": None, "list_sel": 0, "list_off": 0,
+        "t0": time.monotonic(), "anim": None,
     })
     paint(sel)
     display.root_group = g
@@ -616,18 +623,13 @@ def paint(sel_float):
         tg.y = 102
     if S["big_idx"] != sel:
         S["big_idx"] = sel
-        import displayio
-
         name = names[sel]
-        bmp = displayio.Bitmap(BIG, BIG, 2)
-        bmp.fill(0)
-        draw_icon(bmp, name, scale=3)
         g = S["group"]
         try:
             g.remove(S["big_tg"])
         except Exception:
             pass
-        tg = make_tilegrid(bmp, S["big_pal"], x=(WIDTH - BIG) // 2, y=22)
+        tg = make_tilegrid(S["big_bmps"][name], S["big_pal"], x=(WIDTH - BIG) // 2, y=22)
         g.append(tg)
         S["big_tg"] = tg
     title, d = app_info(names[sel])
@@ -670,24 +672,39 @@ def build_list(names, sel):
     S["list_rows"] = rows
     S["list_bar"] = bar
     S["list_sel"] = sel % max(1, len(names))
+    S["list_off"] = 0
     paint_list()
     display.root_group = g
     screen_refresh(display)
+
+
+LIST_ROWS = 6
+LIST_Y0 = 22
+LIST_RH = 14
 
 
 def paint_list():
     names = S["names"]
     rows = S["list_rows"]
     sel = S["list_sel"]
+    n = len(names)
+    off = S.get("list_off", 0)
+    if sel < off:
+        off = sel
+    if sel >= off + LIST_ROWS:
+        off = sel - LIST_ROWS + 1
+    off = max(0, min(off, max(0, n - LIST_ROWS)))
+    S["list_off"] = off
     for i, lb in enumerate(rows):
-        if i < len(names):
-            on = i == sel
-            t, d = app_info(names[i])
+        j = off + i
+        if j < n:
+            on = j == sel
+            t, d = app_info(names[j])
             lb.text = ("> " if on else "  ") + ("%s" % t)[:24]
             lb.color = C_ACCENT if on else C_TEXT
         else:
             lb.text = ""
-    S["list_bar"].y = 22 + sel * 14
+    S["list_bar"].y = LIST_Y0 + (sel - off) * LIST_RH
 
 
 def show_error(msg):
@@ -810,6 +827,9 @@ def menu_loop():
                 if "S" in edges or "D" in edges:
                     S["list_sel"] = (S["list_sel"] + 1) % n
                     paint_list()
+                if "L" in edges:
+                    build_carousel(names, S["list_sel"])
+                    continue
                 sel = S["list_sel"]
                 if "I" in edges:
                     if led_r is not None:
@@ -872,6 +892,16 @@ def menu_loop():
             screen_refresh(display)
         except Exception as e:
             print("menu error:", repr(e))
+            try:
+                gc.collect()
+                if not S.get("group") or "names" not in S:
+                    build_carousel(names, sel)
+                    screen_refresh(display)
+            except Exception:
+                pass
+        if t - S.get("gc_t0", 0.0) > 2.0:
+            S["gc_t0"] = t
+            gc.collect()
         time.sleep(0.002)
 
 
