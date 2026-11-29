@@ -16,6 +16,7 @@ apps/dice.py       Wuerfel (mit Roll-Animation)
 apps/leds.py       LED-Steuerung (PWM-Balken)
 apps/clock.py      Uptime-Uhr (blinkender Doppelpunkt, Sekundenbalken)
 apps/selftest.py   Hardware-Check (Display/Tasten/Audio/SD + Piep)
+apps/settings.py   Einstellungen on-device (Waveform/Oktave/Volume, speichern)
 songs/             WAV-Songs (SD wird lazy gemountet: /sd/songs, sonst interner Flash)
 ```
 
@@ -41,7 +42,9 @@ CircuitPython-UF2 für RP2040 zuerst flashen (circuitpython.org), dann die Libs 
 
 ## Bedienung
 
-Launcher-Menü: **W/S** = App wählen (mit Beschreibung unten), **I** = starten.
+Launcher-Menü (Flipper-Style Icon-Grid, 4x2 Kacheln):
+**W/A/S/D** = hoch/links/runter/rechts, **I** = App starten, animierter Auswahlrahmen,
+FPS- + Heartbeat-Anzeige oben rechts, App-Beschreibung unten.
 In jeder App: **L 1 Sekunde halten** = zurück zum Menü.
 
 App `synth`:
@@ -61,6 +64,7 @@ Andere Apps:
 - **leds:** W/S = linke LED, A/D = rechte LED, K = Blink, I = aus
 - **clock:** Uptime-Uhr
 - **selftest:** I = Piep-Test, zeigt OK/FAIL pro Komponente
+- **settings:** W/S = Zeile, A/D = Wert, I = speichern (+Piep), Volume live
 
 UI/Animationen: Boot mit Fortschrittsbalken, Menue mit gleitendem Selektionsbalken,
 Header-Scanner und blinkendem Heartbeat. Display refresht in jeder Loop-Iteration

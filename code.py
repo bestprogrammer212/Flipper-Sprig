@@ -1,3 +1,4 @@
+import gc
 import os
 import time
 import traceback
@@ -51,10 +52,24 @@ C_DIM = 0x8888AA
 C_ACCENT = 0x7DF9FF
 C_ON = 0x4ADE80
 C_OFF = 0x555566
-C_SEL = 0x2E2E4A
+C_SEL = 0x3A3A66
 
 APP_DIR = "apps"
 SD_ENABLED = True
+
+GRID_COLS = 4
+TILE = 34
+GAP = 4
+GX = 6
+GY = 26
+ROW_H = 46
+
+
+def tile_pos(i):
+    col = i % GRID_COLS
+    row = i // GRID_COLS
+    return GX + col * (TILE + GAP), GY + row * ROW_H
+
 
 display = None
 spi = None
@@ -72,9 +87,11 @@ settings = {"waveform": 0, "octave": 4, "volume": 0.8}
 SONGS_DIR = "songs"
 app_mods = {}
 menu_hb = None
-menu_bar = None
+menu_fps = None
+menu_frame = None
 menu_desc = None
 menu_acc = None
+menu_tiles = []
 ref_err_shown = False
 audio_playing = False
 last_screen_ref = 0.0
@@ -164,7 +181,7 @@ def init_display():
     bmp.fill(0)
     root.append(make_tilegrid(bmp, pal))
     root.append(make_label("SPRIG-OS", 2, 9, C_ACCENT, scale=2))
-    boot_label = make_label("BOOT...", 2, 40, C_ON)
+    boot_label = make_label("BOOT...", 2, 44, C_ON)
     root.append(boot_label)
     bar_pal = displayio.Palette(2)
     bar_pal[0] = C_PANEL
@@ -193,34 +210,6 @@ def save_settings():
             json.dump(settings, f)
     except Exception:
         pass
-
-
-def init_storage():
-    global SONGS_DIR, sd_done
-    sd_done = True
-    if not SD_ENABLED or spi is None:
-        return
-    try:
-        import sdcardio
-        import storage
-
-        sd = sdcardio.SDCard(spi, PIN_SD_CS)
-        vfs = storage.VfsFat(sd)
-        storage.mount(vfs, "/sd")
-        SONGS_DIR = "/sd/songs"
-        print("SD gemountet:", SONGS_DIR)
-    except Exception as e:
-        print("SD nicht erkannt, nutze internen Flash:", e)
-    try:
-        os.mkdir(SONGS_DIR)
-    except Exception:
-        pass
-
-
-def ensure_sd():
-    if not sd_done:
-        init_storage()
-    return SONGS_DIR
 
 
 def init_inputs():
@@ -272,6 +261,34 @@ def audio_stop():
     print("audio pausiert")
 
 
+def init_storage():
+    global SONGS_DIR, sd_done
+    sd_done = True
+    if not SD_ENABLED or spi is None:
+        return
+    try:
+        import sdcardio
+        import storage
+
+        sd = sdcardio.SDCard(spi, PIN_SD_CS)
+        vfs = storage.VfsFat(sd)
+        storage.mount(vfs, "/sd")
+        SONGS_DIR = "/sd/songs"
+        print("SD gemountet:", SONGS_DIR)
+    except Exception as e:
+        print("SD nicht erkannt, nutze internen Flash:", e)
+    try:
+        os.mkdir(SONGS_DIR)
+    except Exception:
+        pass
+
+
+def ensure_sd():
+    if not sd_done:
+        init_storage()
+    return SONGS_DIR
+
+
 def list_apps():
     out = []
     try:
@@ -301,12 +318,8 @@ def app_info(name):
         return name, "(ladefehler)"
 
 
-def row_bar_y(i):
-    return 24 + i * 14
-
-
 def build_menu(names, sel):
-    global menu_bar, menu_desc, menu_acc, menu_hb
+    global menu_frame, menu_desc, menu_acc, menu_hb, menu_fps, menu_tiles
     g = displayio.Group()
     bg_pal = displayio.Palette(1)
     bg_pal[0] = C_BG
@@ -326,30 +339,69 @@ def build_menu(names, sel):
     g.append(menu_acc)
     g.append(make_label("SPRIG-OS", 2, 11, C_ACCENT))
     src = "SD" if SONGS_DIR.startswith("/sd") else "FLASH"
-    g.append(make_label("%d Apps %s" % (len(names), src), 92, 11, C_DIM))
-    menu_hb = make_label("*", 150, 11, C_ON)
+    g.append(make_label("%d Apps %s" % (len(names), src), 84, 11, C_DIM))
+    menu_fps = make_label("", 128, 11, C_DIM)
+    g.append(menu_fps)
+    menu_hb = make_label("*", 152, 11, C_ON)
     g.append(menu_hb)
-    if not names:
-        g.append(make_label("keine Apps in /apps", 2, 40, C_DIM))
-    max_rows = 6
-    for i, name in enumerate(names[:max_rows]):
-        y = 34 + i * 14
-        if i == sel:
-            sel_pal = displayio.Palette(1)
-            sel_pal[0] = C_SEL
-            sel_bmp = displayio.Bitmap(WIDTH - 4, 13, 1)
-            sel_bmp.fill(0)
-            menu_bar = make_tilegrid(sel_bmp, sel_pal, x=2, y=row_bar_y(i))
-            g.append(menu_bar)
-            g.append(make_label("> " + name[:22], 6, y, C_ACCENT))
-        else:
-            g.append(make_label("  " + name[:22], 6, y, C_TEXT))
+
+    frame_pal = displayio.Palette(2)
+    frame_pal[0] = C_BG
+    frame_pal[1] = C_ACCENT
+    try:
+        frame_pal.transparent_index = 0
+    except Exception:
+        pass
+    frame_bmp = displayio.Bitmap(TILE, TILE, 2)
+    frame_bmp.fill(0)
+    for x in range(TILE):
+        frame_bmp[x, 0] = 1
+        frame_bmp[x, 1] = 1
+        frame_bmp[x, TILE - 1] = 1
+        frame_bmp[x, TILE - 2] = 1
+    for y in range(TILE):
+        frame_bmp[0, y] = 1
+        frame_bmp[1, y] = 1
+        frame_bmp[TILE - 1, y] = 1
+        frame_bmp[TILE - 2, y] = 1
+    fx, fy = tile_pos(sel % max(1, len(names)))
+    menu_frame = make_tilegrid(frame_bmp, frame_pal, x=fx, y=fy)
+    g.append(menu_frame)
+
+    menu_tiles = []
+    max_tiles = GRID_COLS * 2
+    for i, name in enumerate(names[:max_tiles]):
+        tx, ty = tile_pos(i)
+        pal = displayio.Palette(1)
+        pal[0] = C_SEL if i == sel else C_PANEL
+        bmp = displayio.Bitmap(TILE, TILE, 1)
+        bmp.fill(0)
+        g.append(make_tilegrid(bmp, pal, x=tx, y=ty))
+        title, _ = app_info(name)
+        letter = (title[:1] or "?").upper()
+        glyph = make_label(letter, tx + 13, ty + 26, C_ACCENT if i == sel else C_TEXT, scale=2)
+        g.append(glyph)
+        nm = make_label(name[:6], tx + 2, ty + TILE + 9, C_ACCENT if i == sel else C_DIM)
+        g.append(nm)
+        menu_tiles.append((pal, glyph, nm))
+
     if names:
         title, desc = app_info(names[sel % len(names)])
-        menu_desc = make_label((title + ": " + desc)[:28], 2, 112, C_DIM)
+        menu_desc = make_label((title + ": " + desc)[:30], 2, 116, C_DIM)
         g.append(menu_desc)
-    g.append(make_label("W/S waehlen  I starten", 2, HEIGHT - 6, C_DIM))
+    g.append(make_label("WASD nav  I start", 40, HEIGHT - 6, C_DIM))
     return g
+
+
+def paint_selection(names, sel):
+    for i, (pal, glyph, nm) in enumerate(menu_tiles):
+        on = i == sel
+        pal[0] = C_SEL if on else C_PANEL
+        glyph.color = C_ACCENT if on else C_TEXT
+        nm.color = C_ACCENT if on else C_DIM
+    if menu_desc is not None and names:
+        title, desc = app_info(names[sel % len(names)])
+        menu_desc.text = (title + ": " + desc)[:30]
 
 
 def show_error(msg):
@@ -382,11 +434,15 @@ def menu_loop(ctx):
         traceback.print_exc()
     pressed_prev = set()
     last_edge = {}
-    last_ref = 0.0
-    anim_from = 0.0
-    anim_to = 0.0
+    last_hb = 0.0
+    anim_fx = 0.0
+    anim_fy = 0.0
+    anim_tx = 0.0
+    anim_ty = 0.0
     anim_t0 = 0.0
     animating = False
+    frames = 0
+    fps_t0 = time.monotonic()
     while True:
         try:
             now_pressed = {n for n, d in buttons.items() if not d.value}
@@ -398,19 +454,27 @@ def menu_loop(ctx):
                     last_edge[n] = t
             pressed_prev = now_pressed
             if names and display is not None:
-                if "W" in edges or "S" in edges:
-                    new_sel = (sel + (-1 if "W" in edges else 1)) % len(names)
-                    if menu_bar is not None:
-                        anim_from = menu_bar.y
-                        anim_to = row_bar_y(new_sel % 6)
+                n = len(names)
+                if "W" in edges:
+                    new = (sel - GRID_COLS) % n
+                elif "S" in edges:
+                    new = (sel + GRID_COLS) % n
+                elif "A" in edges:
+                    new = (sel - 1) % n
+                elif "D" in edges:
+                    new = (sel + 1) % n
+                else:
+                    new = None
+                if new is not None and new != sel:
+                    if menu_frame is not None:
+                        anim_fx, anim_fy = menu_frame.x, menu_frame.y
+                        anim_tx, anim_ty = tile_pos(new % (GRID_COLS * 2))
                         anim_t0 = t
                         animating = True
-                    sel = new_sel
-                    if menu_desc is not None:
-                        title, desc = app_info(names[sel % len(names)])
-                        menu_desc.text = (title + ": " + desc)[:28]
+                    sel = new
+                    paint_selection(names, sel)
                 elif "I" in edges:
-                    name = names[sel % len(names)]
+                    name = names[sel % n]
                     print("starte App:", name)
                     try:
                         if led_r is not None:
@@ -424,6 +488,7 @@ def menu_loop(ctx):
                         while time.monotonic() - t0 < 1.5:
                             time.sleep(0.05)
                     audio_stop()
+                    gc.collect()
                     try:
                         menu_root = build_menu(names, sel)
                         display.root_group = menu_root
@@ -432,22 +497,31 @@ def menu_loop(ctx):
                         traceback.print_exc()
                     if led_r is not None:
                         led_r.duty_cycle = 1200
-            if animating and menu_bar is not None:
-                p = (t - anim_t0) / 0.15
+            if animating and menu_frame is not None:
+                p = (t - anim_t0) / 0.12
                 if p >= 1.0:
-                    menu_bar.y = int(anim_to)
+                    menu_frame.x = int(anim_tx)
+                    menu_frame.y = int(anim_ty)
                     animating = False
                 else:
-                    menu_bar.y = int(anim_from + (anim_to - anim_from) * ease_out(p))
+                    e = ease_out(p)
+                    menu_frame.x = int(anim_fx + (anim_tx - anim_fx) * e)
+                    menu_frame.y = int(anim_fy + (anim_ty - anim_fy) * e)
             if menu_acc is not None:
                 menu_acc.x = 2 + int((t * 60) % (WIDTH - 12))
             if led_l is not None:
                 led_l.duty_cycle = 3000
             if display is not None:
                 screen_refresh()
-                if menu_hb is not None and t - last_ref > 0.5:
+                frames += 1
+                if t - fps_t0 >= 1.0:
+                    if menu_fps is not None:
+                        menu_fps.text = "%d fps" % int(frames / (t - fps_t0))
+                    frames = 0
+                    fps_t0 = t
+                if menu_hb is not None and t - last_hb > 0.5:
                     menu_hb.text = "*" if int(t * 2) % 2 == 0 else " "
-                    last_ref = t
+                    last_hb = t
         except Exception as e:
             print("menu error:", repr(e))
         time.sleep(0.002)
@@ -474,6 +548,7 @@ def boot():
         for _ in range(3):
             screen_refresh()
             time.sleep(0.05)
+    gc.collect()
     boot_msg("READY")
     print("boot fertig, display ok:", display is not None)
 
