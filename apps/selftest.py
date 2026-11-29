@@ -30,7 +30,7 @@ class App:
         display = ctx["display"]
         self.display = display
         self.pad = Pad(ctx["buttons"])
-        self.g, self.bmp, self.pal = make_screen(display, 8)
+        self.g, self.bmp, self.pal = make_screen(display, 4)
         self.g.append(make_label("SELFTEST", 2, 12, C_ACCENT))
         self.rows = []
         for i in range(6):

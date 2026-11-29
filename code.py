@@ -55,13 +55,13 @@ BUTTON_PINS = {
     "L": _pin("BUTTON_L", board.GP15),
 }
 
-C_BG = 0x120400
-C_PANEL = 0x2A1000
-C_TEXT = 0xFF8000
-C_DIM = 0x995A00
-C_ACCENT = 0xFFAA40
-C_ON = 0xFFB050
-C_SEL = 0x6B3200
+C_BG = 0x1A0600
+C_PANEL = 0x3D1500
+C_TEXT = 0xFF7A00
+C_DIM = 0xA85400
+C_ACCENT = 0xFFA028
+C_ON = 0xFFB040
+C_SEL = 0x7A3A00
 C_BAD = 0xFF2020
 
 APP_DIR = "apps"
@@ -745,9 +745,9 @@ def build_carousel(names, sel):
     big_bmp.fill(0)
     big = make_tilegrid(big_bmp, big_pal, x=(WIDTH - BIG) // 2, y=22)
     g.append(big)
-    name_lb = make_label("", 20, 76, C_ACCENT, scale=2)
+    name_lb = make_label("", 20, 74, C_ACCENT, scale=2)
     g.append(name_lb)
-    desc = make_label("", 2, 96, C_DIM)
+    desc = make_label("", 2, 92, C_DIM)
     g.append(desc)
     big_bmps = {}
     for name in names:
@@ -835,11 +835,11 @@ def build_list(names, sel):
     bp[0] = C_SEL
     bb = displayio.Bitmap(WIDTH - 4, 14, 1)
     bb.fill(0)
-    bar = make_tilegrid(bb, bp, x=2, y=22)
+    bar = make_tilegrid(bb, bp, x=2, y=20)
     g.append(bar)
     rows = []
     for i in range(6):
-        lb = make_label("", 6, 32 + i * 14, C_TEXT)
+        lb = make_label("", 6, 38 + i * 14, C_TEXT)
         rows.append(lb)
         g.append(lb)
     sc = make_scanlines()
@@ -857,7 +857,7 @@ def build_list(names, sel):
 
 
 LIST_ROWS = 6
-LIST_Y0 = 22
+LIST_Y0 = 20
 LIST_RH = 14
 
 

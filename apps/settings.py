@@ -38,7 +38,7 @@ class App:
         self.scan = bool(self.settings.get("scanlines", 1))
         self.chorus = bool(self.settings.get("chorus", 1))
         self.sel = 0
-        self.g, self.bmp, self.pal = make_screen(display, 8)
+        self.g, self.bmp, self.pal = make_screen(display, 4)
         self.g.append(make_label("SETTINGS", 2, 12, C_ACCENT))
         self.row_labels = []
         self.val_labels = []

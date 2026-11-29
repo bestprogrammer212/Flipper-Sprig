@@ -30,7 +30,7 @@ class App:
         self.led_r = ctx["led_r"]
         self.led_l = ctx["led_l"]
         self.pad = Pad(ctx["buttons"])
-        self.g, self.bmp, self.pal = make_screen(display, 8)
+        self.g, self.bmp, self.pal = make_screen(display, 4)
         self.g.append(make_label("LED-STEUERUNG", 2, 12, C_ACCENT))
         self.lr_label = make_label("", 2, 50, C_TEXT)
         self.ll_label = make_label("", 2, 90, C_TEXT)
@@ -72,9 +72,9 @@ class App:
             self.bmp.fill(0)
             for x in range(WIDTH - 20):
                 if x < (WIDTH - 20) * self.duty_r // 65535:
-                    self.bmp[10 + x, 60] = 2
+                    self.bmp[10 + x, 60] = 1
                 if x < (WIDTH - 20) * self.duty_l // 65535:
-                    self.bmp[10 + x, 100] = 6
+                    self.bmp[10 + x, 100] = 3
             self.lr_label.text = "rechts (A/D): %3d%% %s" % (self.duty_r * 100 // 65535, "BLINK" if self.blink else "")
             self.ll_label.text = "links  (W/S): %3d%%" % (self.duty_l * 100 // 65535)
             screen_refresh(self.display)

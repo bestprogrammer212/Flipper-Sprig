@@ -265,6 +265,13 @@ class App:
                     if 0 <= midi < 128:
                         want[midi] = b
                         offs.append(off)
+            # nur direkt benachbarte Tasten (1 Ganzton Abstand) -> einzelner Ton dazwischen
+            offs.sort()
+            for a, b in zip(offs, offs[1:]):
+                if b - a == WHOLE_STEP:
+                    midi = base + a + 1
+                    if 0 <= midi < 128 and midi not in want:
+                        want[midi] = "+"
             for midi, src in want.items():
                 if midi not in self.active:
                     self.note_on(midi, 110, source=src)
