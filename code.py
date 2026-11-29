@@ -8,7 +8,7 @@ from picoware.applications import desktop
 from picoware.system import audio as audio_mod
 from picoware.system import storage as storage_mod
 from picoware.system.colors import C_ACCENT, C_BG, C_ON, C_PANEL
-from picoware.system.display import HEIGHT, WIDTH, SprigDisplay, make_label, make_tilegrid
+from picoware.system.display import HEIGHT, WIDTH, SprigDisplay, make_label, make_scanlines, make_tilegrid
 from picoware.system.input import Input, init_buttons, init_leds
 from picoware.system.view import View
 from picoware.system.view_manager import ViewManager
@@ -57,6 +57,7 @@ def init_display():
     boot_bar = displayio.Bitmap(WIDTH - 20, 4, 2)
     boot_bar.fill(0)
     boot_root.append(make_tilegrid(boot_bar, bar_pal, x=10, y=112))
+    boot_root.append(make_scanlines())
     screen.refresh()
 
 

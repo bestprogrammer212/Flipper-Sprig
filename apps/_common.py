@@ -21,7 +21,7 @@ from picoware.system.colors import (
     C_WARN,
     C_WAVE,
 )
-from picoware.system.display import HEIGHT, WIDTH, make_label, make_tilegrid, screen_refresh
+from picoware.system.display import HEIGHT, WIDTH, make_label, make_scanlines, make_tilegrid, screen_refresh
 from picoware.system.input import Pad
 from picoware.system.vector import ease_out
 
@@ -119,4 +119,5 @@ def make_screen(display, depth=4):
         pal[6] = C_ON
     bmp.fill(0)
     g.append(make_tilegrid(bmp, pal))
+    g.append(make_scanlines())
     return g, bmp, pal

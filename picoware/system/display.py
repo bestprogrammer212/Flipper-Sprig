@@ -61,6 +61,22 @@ def screen_refresh(display):
         pass
 
 
+def make_scanlines():
+    pal = displayio.Palette(2)
+    pal[0] = 0x000000
+    pal[1] = 0x000000
+    try:
+        pal.transparent_index = 0
+    except Exception:
+        pass
+    bmp = displayio.Bitmap(WIDTH, HEIGHT, 2)
+    bmp.fill(0)
+    for y in range(0, HEIGHT, 2):
+        for x in range(WIDTH):
+            bmp[x, y] = 1
+    return make_tilegrid(bmp, pal)
+
+
 class SprigDisplay:
     def __init__(self):
         self.raw = None

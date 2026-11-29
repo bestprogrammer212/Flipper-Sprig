@@ -3,7 +3,7 @@ import time
 import displayio
 
 from picoware.system.colors import C_BAD, C_BG, C_ERR_BG, C_TEXT
-from picoware.system.display import HEIGHT, WIDTH, make_label, make_tilegrid, screen_refresh
+from picoware.system.display import HEIGHT, WIDTH, make_label, make_scanlines, make_tilegrid, screen_refresh
 from picoware.system.input import Pad
 
 
@@ -46,6 +46,7 @@ class Alert:
         for i, ln in enumerate(lines):
             g.append(make_label(ln, 8, 36 + i * 10, self.text_color))
         g.append(make_label("L = ok", 8, HEIGHT - 10, C_BAD))
+        g.append(make_scanlines())
         try:
             self.display.root_group = g
         except Exception:

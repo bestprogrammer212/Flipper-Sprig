@@ -37,9 +37,10 @@ def save_settings():
 
 def init_storage():
     global SONGS_DIR, sd_done
-    sd_done = True
+    if sd_done:
+        return SONGS_DIR
     if not SD_ENABLED or spi is None:
-        return
+        return SONGS_DIR
     try:
         import sdcardio
         import storage as storage_mod
@@ -48,6 +49,7 @@ def init_storage():
         vfs = storage_mod.VfsFat(sd)
         storage_mod.mount(vfs, "/sd")
         SONGS_DIR = "/sd/songs"
+        sd_done = True
         print("SD gemountet:", SONGS_DIR)
     except Exception as e:
         print("SD nicht erkannt, nutze internen Flash:", e)
@@ -55,9 +57,8 @@ def init_storage():
         os.mkdir(SONGS_DIR)
     except Exception:
         pass
+    return SONGS_DIR
 
 
 def ensure_sd():
-    if not sd_done:
-        init_storage()
-    return SONGS_DIR
+    return init_storage()

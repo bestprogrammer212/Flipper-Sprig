@@ -1,7 +1,7 @@
 import displayio
 
 from picoware.system.colors import C_ACCENT, C_BG, C_DIM, C_PANEL, C_SEL, C_TEXT
-from picoware.system.display import HEIGHT, WIDTH, make_label, make_tilegrid
+from picoware.system.display import HEIGHT, WIDTH, make_label, make_scanlines, make_tilegrid
 
 ROW_H = 14
 MAX_ROWS = 6
@@ -44,6 +44,7 @@ class Menu:
             lb = make_label("", 6, y + 10 + i * ROW_H, C_TEXT)
             self.row_labels.append(lb)
             self.group.append(lb)
+        self.group.append(make_scanlines())
         self.render()
 
     def attach(self):

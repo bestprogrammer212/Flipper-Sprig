@@ -57,15 +57,27 @@ CircuitPython-UF2 fuer RP2040 zuerst flashen (circuitpython.org), dann die Libs 
 
 ## Bedienung
 
-Desktop (Flipper-Zero-Style Icon-Grid, 4x2 Kacheln mit Pixel-Icons):
-**W/A/S/D** = navigieren (Selektionsrahmen animiert per ease_out), **I** = App starten
-(mit Launch-Animation: Kachel flash + Sweep-Balken), **K** = Grid/Listenansicht umschalten
-(Liste mit gleitendem Selektionsbalken).
-Header: SPRIGWARE + Scanner + Uptime-Uhr + FPS + Heartbeat; unten: App-Beschreibung.
-Splash-Animation ("SPRIGWARE" faellt ein + Unterstrich) beim ersten Start; Taste waehrend
-Splash bricht sie ab. Nach Splash/Back wird auf Tasten-losgelassen gewartet (kein Phantom-Launch).
-In jeder App: **L 1 Sekunde halten** = zurueck zum Desktop (picoware-Protokoll: App ruft
-`view_manager.back()` auf, Desktop wird mit Sweep-Animation neu aufgebaut).
+## UI: Amber CRT Hacker-Theme
+
+Bernstein/Amber auf Schwarz (0xFFB000), **Scanline-Overlay** auf jedem Screen (Desktop,
+Splash, Menues, alle Apps), blinkender Cursor `_` im Header.
+
+Desktop = **Karussell**: ausgewaehlte App als grosses 48x48 Pixel-Icon in der Mitte
+(mit Rahmen), darunter Name + Beschreibung, unten eine **horizontal scrollende Mini-Leiste**
+aller Apps. **A/D** (oder W/S) blaettert mit ease_out-Slide-Animation, **I** startet die App
+(Launch-Animation: Icon-Flash + Sweep-Balken), **K** = textuelle Listenansicht (gleitender Balken).
+Header: `//SPRIGWARE` + Scanner + Uptime-Uhr + FPS + Cursor.
+Splash beim ersten Start ("SPRIGWARE" faellt ein + Unterstrich); Taste bricht ab.
+Nach Splash/Back wird auf Tasten-losgelassen gewartet (kein Phantom-Launch).
+In jeder App: **L 1 Sekunde halten** = zurueck zum Desktop (`vm.back()`), Desktop baut sich
+mit Sweep-Animation neu auf.
+
+## SD-Karte
+
+Mount **2 Sekunden nach Boot** (Desktop laeuft schon, Display refresht weiter in jedem Frame)
+und zusaetzlich lazy bei Bedarf (`ensure_sd()`), Retry bis Erfolg – `sd_done` erst bei Erfolg,
+damit Apps die Karte sicher lesen (`/sd/songs/*.wav`), sonst Fallback interner Flash (`songs/`).
+Status (SD/FLASH) steht in der App-Beschreibung und im Selftest.
 
 App `synth`:
 - **PLAY-Modus, 12 Tasten (chromatische Oktave):**
