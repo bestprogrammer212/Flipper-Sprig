@@ -31,7 +31,13 @@ circup install adafruit_st7735r adafruit_display_text
 ```
 
 WICHTIG: komplettes Paket kopieren (`code.py` + `apps/` + `lib/`), alte Reste loeschen.
-Bei Problemen erscheint `!! FEHLER !!` auf dem Screen, Details im REPL (Thonny).
+
+**Display-Diagnose beim Boot (generic RP2040-UF2, also ohne `board.DISPLAY`):**
+- kurzer **ORANGE Blitz** beim Einschalten = Display + Backlight + SPI OK (Roh-Selbsttest direkt per SPI, Init-Sequenz aus der offiziellen `board.c`)
+- danach normaler Boot (`//SPRIGWARE` + Balken). Bleibt es danach schwarz: Software-Fehler -> `!! FEHLER !!` oder REPL (Thonny)
+- **ROTER Screen** = Display-Treiber fehlt -> `circup install adafruit_st7735r adafruit_display_text` in `lib/`
+- gar kein Blitz (komplett schwarz, auch kein Aufleuchten) = Backlight/Hardware/Pins
+Auf dem offiziellen `hack_club_sprig`-UF2 wird `board.DISPLAY` direkt benutzt (kein Blitz noetig).
 
 ## Pinbelegung (laut offizieller CircuitPython-Board-Def `hack_club_sprig`)
 
