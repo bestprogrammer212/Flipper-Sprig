@@ -75,7 +75,7 @@ def make_label(text, x, y, color=C_TEXT, scale=1):
 
 _scan_bmp = None
 _scan_pal = None
-SCANLINES = True
+SCANLINES = False  # default aus; code.py setzt es aus settings.json
 
 
 def print_exc_safe():

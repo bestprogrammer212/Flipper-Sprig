@@ -271,7 +271,7 @@ _scan_pal = None
 def make_scanlines():
     global _scan_bmp, _scan_pal
     try:
-        if not settings.get("scanlines", 1):
+        if not settings.get("scanlines", 0):
             return None
         import displayio
 
@@ -349,7 +349,7 @@ led_l = None
 synth = None
 mixer = None
 audio = None
-settings = {"waveform": 0, "octave": 4, "volume": 0.8, "scanlines": 1, "chorus": 1}
+settings = {"waveform": 0, "octave": 4, "volume": 0.8, "scanlines": 0, "chorus": 1}
 app_mods = {}
 
 
@@ -923,7 +923,7 @@ def launch_fx():
 
 
 def boot():
-    steps = (init_display, load_settings, init_inputs, init_audio)
+    steps = (load_settings, init_display, init_inputs, init_audio)
     total = len(steps)
     for i, step in enumerate(steps):
         draw_progress(i, total)
@@ -978,6 +978,11 @@ def menu_loop():
                     name = names[int(round(S["pos"])) % n]
                     print("starte App:", name)
                     try:
+                        display.root_group = None  # Karussell-Bitmaps freigeben
+                    except Exception:
+                        pass
+                    gc.collect()
+                    try:
                         load_app(name).run(ctx)
                     except Exception:
                         print_exc_safe()
@@ -1020,6 +1025,11 @@ def menu_loop():
                     sweep(S["group"])
                     name = names[S["list_sel"] % n]
                     print("starte App:", name)
+                    try:
+                        display.root_group = None
+                    except Exception:
+                        pass
+                    gc.collect()
                     try:
                         load_app(name).run(ctx)
                     except Exception:

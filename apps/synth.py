@@ -265,13 +265,6 @@ class App:
                     if 0 <= midi < 128:
                         want[midi] = b
                         offs.append(off)
-            # 2+ Tasten: Toeene dazwischen mitspielen (wenn existent)
-            if len(offs) >= 2:
-                lo, hi = min(offs), max(offs)
-                for s in range(lo + 1, hi):
-                    midi = base + s
-                    if 0 <= midi < 128 and midi not in want:
-                        want[midi] = "+"
             for midi, src in want.items():
                 if midi not in self.active:
                     self.note_on(midi, 110, source=src)
