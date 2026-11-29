@@ -2,7 +2,7 @@ import os
 
 from .display import PIN_SD_CS
 
-# SD aus: SD-Karte haengt an SPI0 (geteilt mit dem TFT) – ohne gesteckte Karte
+# SD aus: SD-Karte haengt an SPI0 (geteilt mit dem TFT) - ohne gesteckte Karte
 # blockiert der sdcardio-Probe den Bus und der Display-Refresh haengt (schwarzer Screen).
 # Zum Aktivieren: True setzen UND Karte stecken. Songs dann aus /sd/songs.
 SD_ENABLED = False
