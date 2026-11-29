@@ -16,7 +16,7 @@ apps/dice.py       Wuerfel (mit Roll-Animation)
 apps/leds.py       LED-Steuerung (PWM-Balken)
 apps/clock.py      Uptime-Uhr (blinkender Doppelpunkt, Sekundenbalken)
 apps/selftest.py   Hardware-Check (Display/Tasten/Audio/SD + Piep)
-songs/             WAV-Songs (SD-Karte: /sd/songs, sonst interner Flash)
+songs/             WAV-Songs (SD wird lazy gemountet: /sd/songs, sonst interner Flash)
 ```
 
 ## Bibliotheken (circup)
@@ -45,7 +45,11 @@ Launcher-Menü: **W/S** = App wählen (mit Beschreibung unten), **I** = starten.
 In jeder App: **L 1 Sekunde halten** = zurück zum Menü.
 
 App `synth`:
-- **PLAY-Modus:** W/A/S/D/I/J/K = 7 Halbtöne (chromatisch) ab aktueller Oktave
+- **PLAY-Modus, 12 Tasten (chromatische Oktave):**
+  - rechts allein: I/J/K = Ton 1-3
+  - links allein: W/A/S/D = Ton 5-8
+  - **links + rechts gleichzeitig** (z. B. W+I, A+J): Ton 1-12 (4x3 Kombinationen)
+  - Chorus-Effekt: pro Taste 2 leicht verstimmte Oszillatoren
 - **L kurz** = PLAY/EDIT umschalten, **L 1 s halten** = zurück zum Menü
 - **EDIT:** W/S = Oktave, A/D = Waveform (SAW/SQR/SIN/TRI/NOI), I/J = Song wählen, K = Song play/stop
 - Display: Status (SD/FLASH + Song), Oszilloskop, Klavier mit 25 Tasten, gespielte Noten
@@ -65,6 +69,8 @@ Header-Scanner und blinkendem Heartbeat. Display refresht in jeder Loop-Iteratio
 ## Songs
 
 microSD (FAT32) in den Slot des TFT-Moduls → `/sd/songs/*.wav`; ohne SD: `songs/` im internen Flash.
+SD wird **nicht mehr beim Boot** angefasst (RP2040: SD auf SPI0 kann den Display-Refresh stören),
+sondern erst wenn eine App Songs braucht (`ensure_sd()`). Falls eine Karte steckt und etwas hängt: Karte ziehen.
 Empfohlen: 16-bit PCM, 22050 Hz, mono:
 
 ```

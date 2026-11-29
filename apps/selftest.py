@@ -48,7 +48,8 @@ def run(ctx):
         synth = ctx.get("synth")
         mixer = ctx.get("mixer")
         results.append(("Synth/Mixer", synth is not None and mixer is not None))
-        sd = ctx.get("songs_dir", "")
+        ensure_sd = ctx.get("ensure_sd")
+        sd = ensure_sd() if ensure_sd is not None else ctx.get("songs_dir", "")
         results.append(("SD-Karte" if sd.startswith("/sd") else "Flash", True))
         try:
             os.listdir(sd)

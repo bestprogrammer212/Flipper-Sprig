@@ -29,7 +29,11 @@ from apps._common import (
     wf_sample,
 )
 
-PLAY_BUTTONS = ["W", "A", "S", "D", "I", "J", "K"]
+LEFT_BUTTONS = ["W", "A", "S", "D"]
+RIGHT_BUTTONS = ["I", "J", "K"]
+
+TITLE = "Synth"
+DESC = "12 Tasten: links+rechts komb., L kurz EDIT, L 1s Ende"
 SC_W, SC_H = 156, 30
 SC_X, SC_Y = 2, 38
 KEY_Y = 86
@@ -45,7 +49,8 @@ def run(ctx):
     mixer = ctx["mixer"]
     settings = ctx["settings"]
     save_settings = ctx["save_settings"]
-    songs_dir = ctx["songs_dir"]
+    ensure_sd = ctx.get("ensure_sd")
+    songs_dir = ensure_sd() if ensure_sd is not None else ctx["songs_dir"]
     audio_start = ctx.get("audio_start")
     audio_stop = ctx.get("audio_stop")
 
@@ -170,23 +175,28 @@ def run(ctx):
             return
         if audio_start is not None:
             audio_start()
-        n = synthio.Note(
-            frequency=mtof(midi),
-            envelope=make_envelope(),
-            waveform=WAVEFORMS[wf_idx][1],
-            amplitude=max(0.05, vel / 127.0),
-        )
-        synth.press(n)
-        active[midi] = n
+        amp = max(0.05, vel / 127.0) * 0.6
+        notes = []
+        for detune in (0.0, 0.004):
+            n = synthio.Note(
+                frequency=mtof(midi) * (2.0 ** (detune / 12.0)),
+                envelope=make_envelope(),
+                waveform=WAVEFORMS[wf_idx][1],
+                amplitude=amp,
+            )
+            synth.press(n)
+            notes.append(n)
+        active[midi] = notes
         if source is not None:
             btn_note[midi] = source
         highlight(midi, True)
 
     def note_off(midi):
         midi = int(midi) % 128
-        n = active.pop(midi, None)
-        if n is not None and synth is not None:
-            synth.release(n)
+        notes = active.pop(midi, None)
+        if notes is not None and synth is not None:
+            for n in notes:
+                synth.release(n)
         btn_note.pop(midi, None)
         highlight(midi, False)
 
@@ -255,11 +265,26 @@ def run(ctx):
         if running:
             if mode_play:
                 base = base_midi()
-                for i, b in enumerate(PLAY_BUTTONS):
-                    midi = base + SCALE[i]
-                    if b in edges:
-                        note_on(midi, 110, source=b)
-                    elif b not in now_pressed and btn_note.get(midi) == b:
+                want = {}
+                for ri, rb in enumerate(RIGHT_BUTTONS):
+                    if rb in now_pressed:
+                        want[base + ri] = rb
+                for li, lb in enumerate(LEFT_BUTTONS):
+                    if lb in now_pressed:
+                        combo = any(rb in now_pressed for rb in RIGHT_BUTTONS)
+                        if combo:
+                            for ri, rb in enumerate(RIGHT_BUTTONS):
+                                if rb in now_pressed:
+                                    want[base + li * 3 + ri] = lb + "+" + rb
+                        else:
+                            want[base + 4 + li] = lb
+                for midi, src in want.items():
+                    if midi not in active:
+                        note_on(midi, 110, source=src)
+                    else:
+                        btn_note[midi] = src
+                for midi in list(active):
+                    if midi not in want and btn_note.get(midi) is not None:
                         note_off(midi)
             else:
                 if "W" in edges:

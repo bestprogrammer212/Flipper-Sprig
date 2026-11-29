@@ -54,11 +54,14 @@ C_OFF = 0x555566
 C_SEL = 0x2E2E4A
 
 APP_DIR = "apps"
+SD_ENABLED = True
 
 display = None
 spi = None
 boot_label = None
 boot_bar = None
+boot_root = None
+sd_done = False
 audio = None
 synth = None
 mixer = None
@@ -140,7 +143,7 @@ def draw_progress(done, total):
 
 
 def init_display():
-    global display, spi, boot_label, boot_bar
+    global display, spi, boot_label, boot_bar, boot_root
     displayio.release_displays()
     bl = digitalio.DigitalInOut(PIN_BL)
     bl.direction = digitalio.Direction.OUTPUT
@@ -150,6 +153,7 @@ def init_display():
     display = ST7735R(bus, width=WIDTH, height=HEIGHT, rotation=ROTATION, bgr=True)
     root = displayio.Group()
     display.root_group = root
+    boot_root = root
     try:
         display.auto_refresh = True
     except Exception:
@@ -192,7 +196,10 @@ def save_settings():
 
 
 def init_storage():
-    global SONGS_DIR
+    global SONGS_DIR, sd_done
+    sd_done = True
+    if not SD_ENABLED or spi is None:
+        return
     try:
         import sdcardio
         import storage
@@ -201,12 +208,19 @@ def init_storage():
         vfs = storage.VfsFat(sd)
         storage.mount(vfs, "/sd")
         SONGS_DIR = "/sd/songs"
+        print("SD gemountet:", SONGS_DIR)
     except Exception as e:
         print("SD nicht erkannt, nutze internen Flash:", e)
     try:
         os.mkdir(SONGS_DIR)
     except Exception:
         pass
+
+
+def ensure_sd():
+    if not sd_done:
+        init_storage()
+    return SONGS_DIR
 
 
 def init_inputs():
@@ -440,7 +454,7 @@ def menu_loop(ctx):
 
 
 def boot():
-    steps = (init_display, load_settings, init_storage, init_inputs, init_audio)
+    steps = (init_display, load_settings, init_inputs, init_audio)
     total = len(steps)
     for i, step in enumerate(steps):
         draw_progress(i, total)
@@ -452,6 +466,14 @@ def boot():
             traceback.print_exc()
             boot_msg(step.__name__ + " FEHLER")
     draw_progress(total, total)
+    if display is not None and boot_root is not None:
+        try:
+            display.root_group = boot_root
+        except Exception:
+            pass
+        for _ in range(3):
+            screen_refresh()
+            time.sleep(0.05)
     boot_msg("READY")
     print("boot fertig, display ok:", display is not None)
 
@@ -469,6 +491,7 @@ ctx = {
     "settings": settings,
     "save_settings": save_settings,
     "songs_dir": SONGS_DIR,
+    "ensure_sd": ensure_sd,
     "width": WIDTH,
     "height": HEIGHT,
     "audio_start": audio_start,
