@@ -1,5 +1,7 @@
 import gc
+import math
 import os
+import random
 import sys
 import time
 import traceback
@@ -349,7 +351,7 @@ led_l = None
 synth = None
 mixer = None
 audio = None
-settings = {"waveform": 0, "octave": 4, "volume": 0.8, "scanlines": 0, "chorus": 1}
+settings = {"waveform": 0, "octave": 4, "volume": 0.8, "scanlines": 0, "chorus": 1, "theme": "amber"}
 app_mods = {}
 
 
@@ -365,8 +367,14 @@ def draw_progress(done, total):
         return
     w = WIDTH - 20
     filled = w * done // max(1, total)
+    head = filled - 1 if filled > 0 else -1
     for x in range(w):
-        v = 1 if x < filled else 0
+        if x == head:
+            v = 2  # helle Comet-Spitze
+        elif x < filled:
+            v = 1
+        else:
+            v = 0
         for y in range(4):
             boot_bar[x, y] = v
     screen_refresh(display)
@@ -399,9 +407,10 @@ def init_display():
     except Exception as e:
         print("init_display: label failed (adafruit_display_text missing?):", repr(e))
     boot_label = None  # Boot-Text sparen, Balken reicht
-    bar_pal = displayio.Palette(2)
+    bar_pal = displayio.Palette(3)
     bar_pal[0] = C_PANEL
     bar_pal[1] = C_ACCENT
+    bar_pal[2] = C_ON
     boot_bar = displayio.Bitmap(WIDTH - 20, 4, 2)
     boot_bar.fill(0)
     g.append(make_tilegrid(boot_bar, bar_pal, x=10, y=112))
@@ -409,6 +418,31 @@ def init_display():
     if sc is not None:
         g.append(sc)
     screen_refresh(display)
+
+
+def apply_theme(name):
+    global C_BG, C_PANEL, C_TEXT, C_DIM, C_ACCENT, C_ON, C_SEL, C_BAD
+    try:
+        import apps._common as _ac
+
+        name = _ac.apply_theme(name)
+        th = _ac.THEMES[name]
+    except Exception:
+        name = "amber"
+        th = {
+            "C_BG": 0x1A0600, "C_PANEL": 0x3D1500, "C_TEXT": 0xFF7A00, "C_DIM": 0xA85400,
+            "C_ACCENT": 0xFFA028, "C_ON": 0xFFB040, "C_SEL": 0x7A3A00, "C_BAD": 0xFF2020,
+        }
+    C_BG = th["C_BG"]
+    C_PANEL = th["C_PANEL"]
+    C_TEXT = th["C_TEXT"]
+    C_DIM = th["C_DIM"]
+    C_ACCENT = th["C_ACCENT"]
+    C_ON = th["C_ON"]
+    C_SEL = th["C_SEL"]
+    C_BAD = th["C_BAD"]
+    settings["theme"] = name
+    return name
 
 
 def load_settings():
@@ -425,6 +459,10 @@ def load_settings():
         _ac.SCANLINES = bool(settings.get("scanlines", 1))
     except Exception:
         pass
+    try:
+        apply_theme(settings.get("theme", "amber"))
+    except Exception:
+        print_exc_safe()
 
 
 def save_settings():
@@ -561,6 +599,11 @@ ICONS = {
     "selftest": ["................", "..############..", "..#..........#..", "..#.........##..", "..#..#.....#.#..", "..#...#...#..#..", "..#....#.#...#..", "..#.....##...#..", "..#..........#..", "..#..........#..", "..############..", "................", "................", "................", "................", "................"],
     "settings": ["................", "...######.#.....", "................", "..#...######....", "................", "...######..#....", "................", "................", "................", "................", "................", "................", "................", "................", "................", "................"],
     "rainbow": ["................", "..############..", "..#..........#..", "..#.######..#...", "..#.#....#.##...", "..#.#.##.#..#...", "..#.#..#.#..#...", "..#..##..#..#...", "..#......#..#...", "..#.####.#..#...", "..#......#..#...", "..#.####.#..#...", "..#......#..#...", "..#......#..#...", "..############..", "................"],
+    "matrix": ["#..#...#..#..#..", ".#..#...#..#.#..", "#..#.#.#..#..#..", "..#..#...#..#.#.", "#..#...#.#..#..#", "..#..#.#...#..#.", ".#...#..#.#.#...", "#..#..#...#..#..", "..#...#.#.#..#..", "#..#.#...#..#.#.", ".#..#..#.#..#...", "#..#...#..#..#..", "..#.#..#...#..#.", ".#..#...#.#.#...", "#..#..#.#...#.#.", "................"],
+    "fire": ["......##........", ".....####.......", "....######......", "...########.....", "..##########....", "..##########....", ".############...", ".############...", "#############...", "#############...", ".###########....", "..#########.....", "...#######......", "....#####.......", ".....###........", "................"],
+    "life": ["................", "................", "..##....##......", "..##....##......", "................", "................", "....####........", "....#..#........", "....#..#........", "....####........", "................", "..##............", "..#.............", "..##............", "................", "................"],
+    "etch": ["................", "..############..", "..#..........#..", "..#..........#..", "..#....#.....#..", "..#....#.....#..", "..#....####..#..", "..#..........#..", "..#..........#..", "..#..........#..", "..#..........#..", "..############..", "..#........#....", "..#........#....", ".##........##...", "................"],
+    "reaction": [".......##.......", "......###.......", ".....####.......", "....#####.......", "...######.......", "..#####.........", ".####...........", "####............", "..###...........", "...####.........", "....#####.......", ".....######.....", "......#####.....", ".......###......", "........#.......", "................"],
 }
 
 MINI = 20
@@ -657,6 +700,21 @@ def splash():
             break
         time.sleep(0.02)
     if not any(not d.value for d in buttons.values()):
+        gt0 = time.monotonic()
+        while time.monotonic() - gt0 < 0.25:
+            for i, L in enumerate(letters):
+                if random.random() < 0.35:
+                    L["lb"].x = start_x + i * cw + random.randint(-2, 2)
+                else:
+                    L["lb"].x = start_x + i * cw
+                if random.random() < 0.2:
+                    L["lb"].color = C_ON if random.random() < 0.5 else C_TEXT
+            screen_refresh(display)
+            time.sleep(0.04)
+        for i, L in enumerate(letters):
+            L["lb"].x = start_x + i * cw
+            L["lb"].color = C_ACCENT if i % 2 == 0 else C_TEXT
+        screen_refresh(display)
         upal = displayio.Palette(1)
         upal[0] = C_ACCENT
         ubmp = displayio.Bitmap(2, 3, 1)
@@ -748,6 +806,8 @@ def build_carousel(names, sel):
     g.append(name_lb)
     desc = make_label("", 2, 92, C_DIM)
     g.append(desc)
+    hint = make_label("A/D blaettern  I start  K liste", 2, HEIGHT - 8, C_DIM)
+    g.append(hint)
     big_bmps = {}
     for name in names:
         b = displayio.Bitmap(BIG, BIG, 2)
@@ -772,7 +832,7 @@ def build_carousel(names, sel):
     S.update({
         "group": g, "names": names, "pos": float(sel), "big_idx": -1,
         "minis": minis, "big_tg": big, "big_pal": big_pal, "big_bmps": big_bmps,
-        "name_lb": name_lb, "desc": desc,
+        "name_lb": name_lb, "desc": desc, "hint": hint,
         "acc": acc, "fps": fps, "hb": hb2, "clock": clock, "mode": "carousel",
         "list_rows": None, "list_bar": None, "list_sel": 0, "list_off": 0,
         "t0": time.monotonic(), "anim": None,
@@ -788,13 +848,14 @@ def paint(pos):
     if not n:
         return
     sel = int(round(pos)) % n
+    blink = int(time.monotonic() * 4) % 2 == 0
     for i, tg in enumerate(S["minis"]):
         off = (i - pos) % n
         if off > n / 2:
             off -= n
         on = abs(off) < 0.5
         tg.pixel_shader[0] = C_SEL if on else C_PANEL
-        tg.pixel_shader[1] = C_ACCENT if on else C_DIM
+        tg.pixel_shader[1] = (C_ON if blink else C_ACCENT) if on else C_DIM
         tg.x = int(70 + off * MINI_GAP)
         tg.y = 102
     if S["big_idx"] != sel:
@@ -830,6 +891,8 @@ def build_list(names, sel):
     hb.fill(0)
     g.append(make_tilegrid(hb, hp, x=0, y=0))
     g.append(make_label("// APPS", 2, 11, C_ACCENT))
+    page = make_label("", 128, 11, C_DIM)
+    g.append(page)
     bp = displayio.Palette(1)
     bp[0] = C_SEL
     bb = displayio.Bitmap(WIDTH - 4, 14, 1)
@@ -850,6 +913,7 @@ def build_list(names, sel):
     S["list_bar"] = bar
     S["list_sel"] = sel % max(1, len(names))
     S["list_off"] = 0
+    S["page"] = page
     paint_list()
     display.root_group = g
     screen_refresh(display)
@@ -882,6 +946,9 @@ def paint_list():
         else:
             lb.text = ""
     S["list_bar"].y = LIST_Y0 + (sel - off) * LIST_RH
+    pg = S.get("page")
+    if pg is not None:
+        pg.text = "%d/%d" % (sel + 1, n)
 
 
 def show_error(msg):
@@ -918,6 +985,13 @@ def launch_fx():
         pal[1] = C_ACCENT
     except Exception:
         pass
+    screen_refresh(display)
+    time.sleep(0.03)
+    pal[0] = C_ON
+    screen_refresh(display)
+    time.sleep(0.04)
+    pal[0] = old0
+    screen_refresh(display)
     sweep(S["group"])
 
 
@@ -1069,6 +1143,9 @@ def menu_loop():
             if S["mode"] == "carousel" and (anim is not None or t - S.get("last_paint", 0.0) > 0.05):
                 paint(S["pos"])
                 S["last_paint"] = t
+            btg = S.get("big_tg")
+            if S["mode"] == "carousel" and btg is not None:
+                btg.y = 22 + int(2 * math.sin(t * 2.5))
             acc = S.get("acc")
             if acc is not None:
                 acc.x = 2 + int((t * 60) % (WIDTH - 12))
@@ -1175,6 +1252,7 @@ try:
         "height": HEIGHT,
         "audio_start": audio_start,
         "audio_stop": audio_stop,
+        "apply_theme": apply_theme,
     }
     menu_loop()
 except Exception as e:

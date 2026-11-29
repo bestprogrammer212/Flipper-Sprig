@@ -9,9 +9,9 @@ dies wird zuerst benutzt. Fallback (generic RP2040-UF2): Backlight GP17 zuerst H
 ## Dateien auf das CIRCUITPY-Laufwerk
 
 ```
-code.py            komplette Firmware (Boot, Display, Karussell-Launcher, Audio, Apps)
+code.py            komplette Firmware (Boot, Display, Karussell-Launcher, Themes, Audio, Apps)
 apps/__init__.py   leer
-apps/_common.py    Farben (Amber), Pad, make_label/tilegrid/scanlines, Waveforms (Prefix "_" = keine App)
+apps/_common.py    Farben + THEMES (amber/green/cyan/ice/magma/mono), Pad, make_label/tilegrid/scanlines, Waveforms (Prefix "_" = keine App)
 apps/synth.py      Synth (12 Tasten, Chorus, Oszilloskop, Songs aus Flash)
 apps/snake.py      Snake
 apps/pong.py       Pong vs CPU
@@ -19,7 +19,13 @@ apps/dice.py       Wuerfel
 apps/leds.py       LED-Steuerung (GP4/GP28 PWM)
 apps/clock.py      Uptime-Uhr
 apps/selftest.py   Hardware-Check + Piep
-apps/settings.py   Waveform/Oktave/Volume speichern (settings.json)
+apps/settings.py   Scanlines + Theme waehlen (settings.json)
+apps/rainbow.py    Farb-Animationen (diagonal/plasma/waves/noise)
+apps/matrix.py     Matrix digital rain
+apps/fire.py       Doom-Feuer
+apps/life.py       Conway Game of Life
+apps/etch.py       Etch-A-Sketch (WASD zeichnen)
+apps/reaction.py   Reaktionszeit-Test
 settings.json      wird automatisch angelegt
 songs/             WAV-Songs im internen Flash (16-bit PCM, 22050 Hz, mono)
 ```
@@ -64,12 +70,15 @@ Synth-Haertung: `note_on` ist komplett try/except-gekapselt – selbst wenn der 
 (I2S/press) auf der 1. Note fehlschlaegt, stuerzt die App nicht ab (visuelles Feedback bleibt,
 Fehler im REPL); der run()-Wrapper aller Apps fängt Frame-Fehler ab (max. 50, dann sauberer Exit).
 
-Orange CRT Hacker-UI (0xFF8000) mit Scanline-Overlay. Boot: `//SPRIGWARE` + Fortschrittsbalken,
-danach Splash-Animation. Launcher = **Karussell**: ausgewaehlte App als grosses 48x48
-Pixel-Icon in der Mitte (Parallax beim Scrollen), unten **nahtlos zirkulaer scrollende**
-Mini-Leiste (unendlich in beide Richtungen).
-**A/D** (oder W/S) blaettert (ease_out-Animation), **I** startet (Flash + Sweep-Animation),
-**K** = Listenansicht (scrollt bei mehr als 6 Apps mit). Header: Titel + Scanner + Uptime-Uhr + FPS + Cursor.
+Orange CRT Hacker-UI (0xFF8000) mit Scanline-Overlay. **Themes**: in Settings waehlbar
+(`amber`, `green`, `cyan`, `ice`, `magma`, `mono`) - wird in `settings.json` gespeichert und
+beim Boot auf Launcher + alle Apps angewendet. Boot: `//SPRIGWARE` + Fortschrittsbalken mit
+heller Comet-Spitze, danach Splash-Animation mit Glitch-Phase. Launcher = **Karussell**: ausgewaehlte
+App als grosses 48x48 Pixel-Icon in der Mitte (Parallax beim Scrollen + sanftes Bobbing im Idle),
+unten **nahtlos zirkulaer scrollende** Mini-Leiste (ausgewaehlte Mini pulsiert, unendlich in beide
+Richtungen), plus Footer mit Bedienhinweisen. **A/D** (oder W/S) blaettert (ease_out-Animation),
+**I** startet (Doppelflash + Sweep-Animation), **K** = Listenansicht (scrollt bei mehr als 6 Apps
+mit, inkl. Seitenanzeige x/y). Header: Titel + Scanner + Uptime-Uhr + FPS + Cursor.
 In jeder App: **L 1 Sekunde halten** = zurueck zum Launcher.
 
 Synth: PLAY – rechts allein I/J/K = Ton 1-3, links allein W/A/S/D = Ton 5-8,

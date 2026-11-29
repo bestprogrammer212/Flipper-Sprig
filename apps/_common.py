@@ -28,6 +28,68 @@ C_SEL = 0x7A3A00
 C_WARN = 0xFF5000
 C_BAD = 0xFF2020
 
+THEMES = {
+    "amber": {
+        "C_BG": 0x1A0600, "C_PANEL": 0x3D1500, "C_TEXT": 0xFF7A00, "C_DIM": 0xA85400,
+        "C_ACCENT": 0xFFA028, "C_WAVE": 0xFF7A00, "C_KEY_W": 0xFF9040, "C_KEY_W_HIT": 0xFFFFFF,
+        "C_KEY_B": 0x3D1500, "C_KEY_B_HIT": 0xFF4000, "C_ON": 0xFFB040, "C_OFF": 0x552800,
+        "C_SEL": 0x7A3A00, "C_WARN": 0xFF5000, "C_BAD": 0xFF2020,
+    },
+    "green": {
+        "C_BG": 0x001400, "C_PANEL": 0x002E00, "C_TEXT": 0x00E838, "C_DIM": 0x008C20,
+        "C_ACCENT": 0x33FF66, "C_WAVE": 0x00E838, "C_KEY_W": 0x19D94A, "C_KEY_W_HIT": 0xE8FFE8,
+        "C_KEY_B": 0x002E00, "C_KEY_B_HIT": 0x00FF41, "C_ON": 0x99FFB3, "C_OFF": 0x004D14,
+        "C_SEL": 0x005A1E, "C_WARN": 0xFFAA00, "C_BAD": 0xFF2020,
+    },
+    "cyan": {
+        "C_BG": 0x00131C, "C_PANEL": 0x00303F, "C_TEXT": 0x00D5FF, "C_DIM": 0x007A99,
+        "C_ACCENT": 0x4DF3FF, "C_WAVE": 0x00D5FF, "C_KEY_W": 0x29B8E5, "C_KEY_W_HIT": 0xFFFFFF,
+        "C_KEY_B": 0x00303F, "C_KEY_B_HIT": 0x00AEEF, "C_ON": 0xB3F6FF, "C_OFF": 0x004659,
+        "C_SEL": 0x005C7A, "C_WARN": 0xFFB000, "C_BAD": 0xFF2020,
+    },
+    "ice": {
+        "C_BG": 0x060B16, "C_PANEL": 0x152238, "C_TEXT": 0x9CC8FF, "C_DIM": 0x5878A8,
+        "C_ACCENT": 0xCFE6FF, "C_WAVE": 0x9CC8FF, "C_KEY_W": 0x6FA8DC, "C_KEY_W_HIT": 0xFFFFFF,
+        "C_KEY_B": 0x152238, "C_KEY_B_HIT": 0x5CA8FF, "C_ON": 0xFFFFFF, "C_OFF": 0x2A3A55,
+        "C_SEL": 0x24405F, "C_WARN": 0xFFC040, "C_BAD": 0xFF3030,
+    },
+    "magma": {
+        "C_BG": 0x140300, "C_PANEL": 0x3A0B00, "C_TEXT": 0xFF5030, "C_DIM": 0xA82818,
+        "C_ACCENT": 0xFF8A50, "C_WAVE": 0xFF5030, "C_KEY_W": 0xFF6A40, "C_KEY_W_HIT": 0xFFF0E0,
+        "C_KEY_B": 0x3A0B00, "C_KEY_B_HIT": 0xFFD000, "C_ON": 0xFFC090, "C_OFF": 0x55180A,
+        "C_SEL": 0x611408, "C_WARN": 0xFFFF00, "C_BAD": 0xFF2020,
+    },
+    "mono": {
+        "C_BG": 0x000000, "C_PANEL": 0x1A1A1A, "C_TEXT": 0xE8E8E8, "C_DIM": 0x707070,
+        "C_ACCENT": 0xFFFFFF, "C_WAVE": 0xE8E8E8, "C_KEY_W": 0xCCCCCC, "C_KEY_W_HIT": 0xFFFFFF,
+        "C_KEY_B": 0x1A1A1A, "C_KEY_B_HIT": 0xFFFFFF, "C_ON": 0xFFFFFF, "C_OFF": 0x333333,
+        "C_SEL": 0x4A4A4A, "C_WARN": 0xFFAA00, "C_BAD": 0xFF2020,
+    },
+}
+THEME_NAMES = list(THEMES.keys())
+
+
+def apply_theme(name):
+    th = THEMES.get(name)
+    if th is None:
+        name = "amber"
+        th = THEMES[name]
+    g = globals()
+    for k, v in th.items():
+        g[k] = v
+    return name
+
+
+def lerp565(c1, c2, t):
+    t = max(0.0, min(1.0, t))
+    r1, g1, b1 = (c1 >> 11) & 31, (c1 >> 5) & 63, c1 & 31
+    r2, g2, b2 = (c2 >> 11) & 31, (c2 >> 5) & 63, c2 & 31
+    r = int(r1 + (r2 - r1) * t)
+    g = int(g1 + (g2 - g1) * t)
+    b = int(b1 + (b2 - b1) * t)
+    return (r << 11) | (g << 5) | b
+
+
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 CHORD_NAMES = ["Maj", "Min", "Dim", "Pwr"]
 CHORD_INTERVALS = [[0, 4, 7], [0, 3, 7], [0, 3, 6], [0, 7]]
