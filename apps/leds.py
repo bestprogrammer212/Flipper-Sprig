@@ -17,7 +17,7 @@ from apps._common import (
 )
 
 TITLE = "LEDs"
-DESC = "W/S links, A/D rechts, K Blink, I aus, L halten = Ende"
+DESC = "W/S left, A/D right, K blink, I off, hold L = exit"
 
 STEP = 4096
 
@@ -34,7 +34,7 @@ class App:
         self.g.append(make_label("LED-STEUERUNG", 2, 12, C_ACCENT))
         self.lr_label = make_label("", 2, 50, C_TEXT)
         self.ll_label = make_label("", 2, 90, C_TEXT)
-        self.g.append(make_label("W/S=A/D K=blink I=aus", 2, HEIGHT - 8, C_DIM))
+        self.g.append(make_label("W/S=A/D K=blink I=off", 2, HEIGHT - 8, C_DIM))
         self.g.append(self.lr_label)
         self.g.append(self.ll_label)
         self.duty_r = 0
@@ -75,8 +75,8 @@ class App:
                     self.bmp[10 + x, 60] = 1
                 if x < (WIDTH - 20) * self.duty_l // 65535:
                     self.bmp[10 + x, 100] = 3
-            self.lr_label.text = "rechts (A/D): %3d%% %s" % (self.duty_r * 100 // 65535, "BLINK" if self.blink else "")
-            self.ll_label.text = "links  (W/S): %3d%%" % (self.duty_l * 100 // 65535)
+            self.lr_label.text = "right (A/D): %3d%% %s" % (self.duty_r * 100 // 65535, "BLINK" if self.blink else "")
+            self.ll_label.text = "left  (W/S): %3d%%" % (self.duty_l * 100 // 65535)
             screen_refresh(self.display)
         return False
 
@@ -85,7 +85,7 @@ class App:
             self.led_r.duty_cycle = 0
         if self.led_l is not None:
             self.led_l.duty_cycle = 0
-        print("leds beendet")
+        print("leds ended")
 
 
 def run(ctx):
@@ -100,7 +100,7 @@ def run(ctx):
             print_exc_safe()
             errs += 1
             if errs > 50:
-                print("zu viele Fehler, App wird beendet")
+                print("too many errors, exiting app")
                 break
             time.sleep(0.05)
         time.sleep(0.002)

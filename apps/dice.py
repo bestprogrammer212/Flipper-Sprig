@@ -16,8 +16,8 @@ from apps._common import (
     screen_refresh,
 )
 
-TITLE = "Wuerfel"
-DESC = "I (oder Taste) = wuerfeln, L halten = Ende"
+TITLE = "Dice"
+DESC = "I = roll, hold L = exit"
 
 FACES = {
     1: [(1, 1)],
@@ -44,7 +44,7 @@ class App:
         self.g, self.bmp, self.pal = make_screen(display, 4)
         self.g.append(make_label("WUERFEL", 2, 12, C_ACCENT))
         self.hist_label = make_label("", 2, HEIGHT - 8, C_DIM)
-        self.val_label = make_label("I = wuerfeln", 30, 100, C_TEXT)
+        self.val_label = make_label("I = roll", 30, 100, C_TEXT)
         self.g.append(self.hist_label)
         self.g.append(self.val_label)
         self.history = []
@@ -81,13 +81,13 @@ class App:
                             self.bmp[cx - (DOT - 4) // 2 + x, cy - (DOT - 4) // 2 + y] = 1
                 self.val_label.text = ""
             else:
-                self.val_label.text = "I = wuerfeln"
-            self.hist_label.text = ("letzte: " + " ".join(str(v) for v in self.history))[:26]
+                self.val_label.text = "I = roll"
+            self.hist_label.text = ("last: " + " ".join(str(v) for v in self.history))[:26]
             screen_refresh(self.display)
         return False
 
     def cleanup(self):
-        print("wuerfel beendet")
+        print("dice ended")
 
 
 def run(ctx):
@@ -102,7 +102,7 @@ def run(ctx):
             print_exc_safe()
             errs += 1
             if errs > 50:
-                print("zu viele Fehler, App wird beendet")
+                print("too many errors, exiting app")
                 break
             time.sleep(0.05)
         time.sleep(0.002)

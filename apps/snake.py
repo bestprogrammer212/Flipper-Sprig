@@ -17,7 +17,7 @@ from apps._common import (
 )
 
 TITLE = "Snake"
-DESC = "W/A/S/D lenken, I pause, L halten = Ende"
+DESC = "W/A/S/D steer, I pause, hold L = exit"
 
 CELL = 8
 COLS = WIDTH // CELL
@@ -98,7 +98,7 @@ class App:
                         self.bmp[cx * CELL + x, TOP + cy * CELL + y] = 1
             self.score_label.text = "Score: %d" % self.score
             if self.over:
-                self.msg_label.text = "GAME OVER - I = neu"
+                self.msg_label.text = "GAME OVER - I = retry"
             elif self.paused:
                 self.msg_label.text = "PAUSE"
             else:
@@ -107,7 +107,7 @@ class App:
         return False
 
     def cleanup(self):
-        print("snake beendet, score", self.score)
+        print("snake ended, score", self.score)
 
 
 def run(ctx):
@@ -122,7 +122,7 @@ def run(ctx):
             print_exc_safe()
             errs += 1
             if errs > 50:
-                print("zu viele Fehler, App wird beendet")
+                print("too many errors, exiting app")
                 break
             time.sleep(0.05)
         time.sleep(0.002)

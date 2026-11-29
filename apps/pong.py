@@ -17,7 +17,7 @@ from apps._common import (
 )
 
 TITLE = "Pong"
-DESC = "W/S bewegen, I serviert/pause, L halten = Ende"
+DESC = "W/S move, I serve/pause, hold L = exit"
 
 PADDLE_W = 4
 PADDLE_H = 26
@@ -66,7 +66,7 @@ class App:
                 self.serve()
             else:
                 self.served = False
-                self.msg_label.text = "PAUSE - I = weiter"
+                self.msg_label.text = "PAUSE - I = resume"
         if self.served:
             if "W" in now and self.py > 0:
                 self.py -= 3
@@ -106,11 +106,11 @@ class App:
                 for y in range(BALL):
                     for x in range(BALL):
                         self.bmp[int(self.bx) + x, int(self.by) + y] = 3
-            self.score_label.text = "Du %d : %d CPU" % (self.ps, self.as_)
+            self.score_label.text = "You %d : %d CPU" % (self.ps, self.as_)
             if not self.served and (self.ps < 5 and self.as_ < 5):
-                self.msg_label.text = "I = Aufschlag"
+                self.msg_label.text = "I = serve"
             elif self.ps >= 5 or self.as_ >= 5:
-                self.msg_label.text = "SIEG!" if self.ps >= 5 else "VERLOREN - I neu"
+                self.msg_label.text = "WIN!" if self.ps >= 5 else "LOST - I = retry"
                 if "I" in edges:
                     self.reset()
             else:
@@ -119,7 +119,7 @@ class App:
         return False
 
     def cleanup(self):
-        print("pong beendet %d:%d" % (self.ps, self.as_))
+        print("pong ended %d:%d" % (self.ps, self.as_))
 
 
 def run(ctx):
@@ -134,7 +134,7 @@ def run(ctx):
             print_exc_safe()
             errs += 1
             if errs > 50:
-                print("zu viele Fehler, App wird beendet")
+                print("too many errors, exiting app")
                 break
             time.sleep(0.05)
         time.sleep(0.002)

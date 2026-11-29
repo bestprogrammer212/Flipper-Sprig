@@ -76,7 +76,7 @@ def backlight_on():
     except ValueError:
         pass  # Pin schon belegt (z.B. board.DISPLAY-Backlight) - ok
     except Exception as e:
-        print("backlight Fehler:", repr(e))
+        print("backlight error:", repr(e))
 
 
 backlight_on()
@@ -173,7 +173,7 @@ def raw_solid(color565, ms=250):
         spi.unlock()
         time.sleep(ms / 1000.0)
     except Exception as e:
-        print("raw_solid Fehler:", repr(e))
+        print("raw_solid error:", repr(e))
     finally:
         try:
             if spi is not None:
@@ -191,7 +191,7 @@ def raw_solid(color565, ms=250):
 def get_display():
     d = getattr(board, "DISPLAY", None)
     if d is not None:
-        print("display: board.DISPLAY (offizieller Sprig-UF2)")
+        print("display: board.DISPLAY (official Sprig UF2)")
         try:
             d.brightness = 1.0
         except Exception:
@@ -233,7 +233,7 @@ def get_display():
         d.brightness = 1.0
     except Exception:
         pass
-    print("display: manueller ST7735R auf SPI0 initialisiert")
+    print("display: manual ST7735R on SPI0 ready")
     return d
 
 
@@ -293,7 +293,7 @@ def make_scanlines():
                     _scan_bmp[x, y] = 1
         return make_tilegrid(_scan_bmp, _scan_pal)
     except Exception as e:
-        print("scanlines uebersprungen:", repr(e))
+        print("scanlines skipped:", repr(e))
         return None
 
 
@@ -310,7 +310,7 @@ def screen_refresh(display):
     except Exception as e:
         if not ref_err_shown:
             ref_err_shown = True
-            print("display.refresh() Fehler:", repr(e))
+            print("display.refresh() error:", repr(e))
 
 
 ref_err_shown = False
@@ -329,7 +329,7 @@ def fatal_screen(msg):
         bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
         bmp.fill(0)
         g.append(make_tilegrid(bmp, pal))
-        g.append(make_label("!! FEHLER !!", 2, 12, C_ACCENT, scale=2))
+        g.append(make_label("!! ERROR !!", 2, 12, C_ACCENT, scale=2))
         for i, line in enumerate(str(msg).split("\n")[:9]):
             g.append(make_label(line[:26], 2, 34 + i * 10, C_BAD))
         disp.root_group = g
@@ -337,7 +337,7 @@ def fatal_screen(msg):
             disp.refresh()
             time.sleep(0.05)
     except Exception as e:
-        print("fatal_screen Fehler:", repr(e))
+        print("fatal_screen error:", repr(e))
 
 
 display = None
@@ -392,15 +392,13 @@ def init_display():
         try:
             display.refresh()
         except Exception as e:
-            print("init_display refresh Fehler:", repr(e))
+            print("init_display refresh error:", repr(e))
         time.sleep(0.02)
     try:
         g.append(make_label("//SPRIGWARE", 2, 9, C_ACCENT, scale=2))
-        boot_label = make_label("BOOT...", 2, 44, C_ON)
-        g.append(boot_label)
     except Exception as e:
-        print("init_display: Text-Label fehlgeschlagen (adafruit_display_text fehlt?):", repr(e))
-        boot_label = None
+        print("init_display: label failed (adafruit_display_text missing?):", repr(e))
+    boot_label = None  # Boot-Text sparen, Balken reicht
     bar_pal = displayio.Palette(2)
     bar_pal[0] = C_PANEL
     bar_pal[1] = C_ACCENT
@@ -501,7 +499,7 @@ def list_apps():
             if f.endswith(".py") and not f.startswith("_"):
                 out.append(f[:-3])
     except Exception as e:
-        print("apps-list Fehler:", e)
+        print("apps list error:", e)
     return sorted(out)
 
 
@@ -520,7 +518,7 @@ def app_info(name):
         return getattr(mod, "TITLE", name), getattr(mod, "DESC", "")
     except Exception:
         print_exc_safe()
-        return name, "(ladefehler)"
+        return name, "(load error)"
 
 
 def ease_out(p):
@@ -562,6 +560,7 @@ ICONS = {
     "clock": ["....########....", "...#........#...", "..#..........#..", "..#....#.....#..", "..#...#......#..", ".#....#......#..", ".#....#..#...#..", "#............#..", "#............#..", ".#...........#..", ".#...........#..", "..#..........#..", "..#..........#..", "...#........#...", "....########....", "................"],
     "selftest": ["................", "..############..", "..#..........#..", "..#.........##..", "..#..#.....#.#..", "..#...#...#..#..", "..#....#.#...#..", "..#.....##...#..", "..#..........#..", "..#..........#..", "..############..", "................", "................", "................", "................", "................"],
     "settings": ["................", "...######.#.....", "................", "..#...######....", "................", "...######..#....", "................", "................", "................", "................", "................", "................", "................", "................", "................", "................"],
+    "rainbow": ["................", "..############..", "..#..........#..", "..#.######..#...", "..#.#....#.##...", "..#.#.##.#..#...", "..#.#..#.#..#...", "..#..##..#..#...", "..#......#..#...", "..#.####.#..#...", "..#......#..#...", "..#.####.#..#...", "..#......#..#...", "..#......#..#...", "..############..", "................"],
 }
 
 MINI = 20
@@ -813,7 +812,7 @@ def paint(pos):
     title, d = app_info(names[sel])
     S["name_lb"].text = title[:12].upper()
     S["name_lb"].x = max(2, (WIDTH - 12 * len(S["name_lb"].text)) // 2)
-    S["desc"].text = ("%d Apps FLASH | %s" % (n, d))[:26]
+    S["desc"].text = ""
 
 
 def build_list(names, sel):
@@ -933,7 +932,7 @@ def boot():
             boot_msg(step.__name__ + " ok")
         except Exception:
             print_exc_safe()
-            boot_msg(step.__name__ + " FEHLER")
+            boot_msg(step.__name__ + " FAIL")
     draw_progress(total, total)
     if display is not None:
         for _ in range(3):
@@ -941,7 +940,7 @@ def boot():
             time.sleep(0.05)
     gc.collect()
     boot_msg("READY")
-    print("boot fertig, display:", display is not None)
+    print("boot done, display:", display is not None)
 
 
 ctx = {}
@@ -950,7 +949,7 @@ ctx = {}
 def menu_loop():
     names = list_apps()
     if not names:
-        show_error("keine apps/ gefunden")
+        show_error("no apps/ found")
     sel = 0
     pad = Pad(buttons)
     first = True
@@ -961,7 +960,7 @@ def menu_loop():
     except Exception:
         print_exc_safe()
         if "names" not in S:
-            show_error("menu aufbau fehlgeschlagen - s. REPL")
+            show_error("menu build failed - see REPL")
     while True:
         try:
             now, edges, t, exit_req = pad.poll()
@@ -976,7 +975,7 @@ def menu_loop():
                         led_r.duty_cycle = 65535
                     launch_fx()
                     name = names[int(round(S["pos"])) % n]
-                    print("starte App:", name)
+                    print("start app:", name)
                     try:
                         display.root_group = None  # Karussell-Bitmaps freigeben
                     except Exception:
@@ -986,7 +985,7 @@ def menu_loop():
                         load_app(name).run(ctx)
                     except Exception:
                         print_exc_safe()
-                        show_error("APP-FEHLER s. REPL")
+                        show_error("APP ERROR - see REPL")
                         t0 = time.monotonic()
                         while time.monotonic() - t0 < 1.5:
                             screen_refresh(display)
@@ -1024,7 +1023,7 @@ def menu_loop():
                         led_r.duty_cycle = 65535
                     sweep(S["group"])
                     name = names[S["list_sel"] % n]
-                    print("starte App:", name)
+                    print("start app:", name)
                     try:
                         display.root_group = None
                     except Exception:
@@ -1034,7 +1033,7 @@ def menu_loop():
                         load_app(name).run(ctx)
                     except Exception:
                         print_exc_safe()
-                        show_error("APP-FEHLER s. REPL")
+                        show_error("APP ERROR - see REPL")
                         t0 = time.monotonic()
                         while time.monotonic() - t0 < 1.5:
                             screen_refresh(display)
@@ -1138,7 +1137,7 @@ def _red_screen_solid():
                 time.sleep(0.05)
             return
         except Exception as e:
-            print("_red_screen_solid displayio Fehler:", repr(e))
+            print("_red_screen_solid displayio error:", repr(e))
     raw_solid(0xF800, 20000)
 
 
@@ -1147,7 +1146,7 @@ if getattr(board, "DISPLAY", None) is None:
 
 _libs = _check_libs()
 if _libs:
-    print("FEHLENDE LIBS in /lib:", _libs)
+    print("MISSING LIBS in /lib:", _libs)
     print("-> circup install adafruit_st7735r adafruit_display_text")
     _red_screen_solid()
     while True:
@@ -1156,7 +1155,7 @@ if _libs:
 try:
     boot()
     if display is None:
-        raise RuntimeError("DISPLAY-INIT fehlgeschlagen (siehe BOOT-Logs im REPL)")
+        raise RuntimeError("DISPLAY INIT failed (see BOOT logs in REPL)")
     ctx = {
         "display": display,
         "buttons": buttons,
@@ -1177,7 +1176,7 @@ try:
 except Exception as e:
     print_exc_safe()
     try:
-        fatal_screen("FEHLER:\n%s" % repr(e))
+        fatal_screen("ERROR:\n%s" % repr(e))
     except Exception:
         pass
     if display is None:

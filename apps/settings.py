@@ -17,7 +17,7 @@ from apps._common import (
 )
 
 TITLE = "Settings"
-DESC = "W/S Reihe, A/D wert, I speichern, L halten Ende"
+DESC = "W/S row, A/D value, I save, hold L = exit"
 
 ROWS = ["Waveform", "Oktave", "Volume", "Scanlines", "Chorus"]
 
@@ -67,8 +67,8 @@ class App:
         self.val_labels[0].text = WAVEFORMS[self.wf][0]
         self.val_labels[1].text = "OCT%d" % self.octave
         self.val_labels[2].text = "%d%%" % int(self.vol * 100)
-        self.val_labels[3].text = "an" if self.scan else "aus"
-        self.val_labels[4].text = "an" if self.chorus else "aus"
+        self.val_labels[3].text = "on" if self.scan else "off"
+        self.val_labels[4].text = "on" if self.chorus else "off"
 
     def frame(self):
         now, edges, t, exit_req = self.pad.poll()
@@ -107,7 +107,7 @@ class App:
                 _ac.SCANLINES = self.scan
             except Exception:
                 pass
-            self.msg.text = "gespeichert!"
+            self.msg.text = "saved!"
             self.msg.color = C_ON
             if self.ctx.get("mixer") is not None:
                 self.ctx["mixer"].voice[0].level = self.vol
@@ -134,7 +134,7 @@ class App:
         return False
 
     def cleanup(self):
-        print("settings beendet")
+        print("settings ended")
 
 
 def run(ctx):
@@ -149,7 +149,7 @@ def run(ctx):
             print_exc_safe()
             errs += 1
             if errs > 50:
-                print("zu viele Fehler, App wird beendet")
+                print("too many errors, exiting app")
                 break
             time.sleep(0.05)
         time.sleep(0.002)

@@ -15,7 +15,7 @@ from apps._common import (
 )
 
 TITLE = "Clock"
-DESC = "Uptime-Uhr, L halten = Ende"
+DESC = "Uptime clock, hold L = exit"
 
 
 class App:
@@ -55,7 +55,7 @@ class App:
         return False
 
     def cleanup(self):
-        print("clock beendet")
+        print("clock ended")
 
 
 def run(ctx):
@@ -70,7 +70,7 @@ def run(ctx):
             print_exc_safe()
             errs += 1
             if errs > 50:
-                print("zu viele Fehler, App wird beendet")
+                print("too many errors, exiting app")
                 break
             time.sleep(0.05)
         time.sleep(0.002)

@@ -20,8 +20,8 @@ from apps._common import (
     screen_refresh,
 )
 
-TITLE = "Selftest"
-DESC = "prueft Display/Tasten/Audio/SD, I = Piep, L halten = Ende"
+TITLE = "Self test"
+DESC = "display/buttons/audio check, I = beep, hold L = exit"
 
 
 class App:
@@ -48,13 +48,13 @@ class App:
         ctx = self.ctx
         results = []
         results.append(("Display", self.display is not None))
-        results.append(("Tasten x8", len(ctx.get("buttons", {})) == 8))
+        results.append(("Buttons x8", len(ctx.get("buttons", {})) == 8))
         synth = ctx.get("synth")
         mixer = ctx.get("mixer")
         results.append(("Synth/Mixer", synth is not None and mixer is not None))
         ensure_sd = ctx.get("ensure_sd")
         sd = ensure_sd() if ensure_sd is not None else ctx.get("songs_dir", "")
-        results.append(("SD-Karte" if sd.startswith("/sd") else "Flash", True))
+        results.append(("SD card" if sd.startswith("/sd") else "Flash", True))
         try:
             os.listdir(sd)
             results.append(("SongsDir", True))
@@ -77,8 +77,8 @@ class App:
                     self.audio_stop()
                 ok_audio = True
             except Exception as e:
-                print("beep Fehler:", repr(e))
-        results.append(("Audio-Piep", ok_audio if beep else None))
+                print("beep error:", repr(e))
+        results.append(("Audio beep", ok_audio if beep else None))
         return results
 
     def frame(self):
@@ -104,13 +104,13 @@ class App:
                     self.rows[i].text = "%-10s FAIL" % name
                     self.rows[i].color = C_BAD
                     fails += 1
-            self.summary.text = "ALLES OK" if fails == 0 else "%d FEHLER - siehe REPL" % fails
+            self.summary.text = "ALLES OK" if fails == 0 else "%d ERRORS - see REPL" % fails
             self.summary.color = C_ON if fails == 0 else C_BAD
             screen_refresh(self.display)
         return False
 
     def cleanup(self):
-        print("selftest beendet")
+        print("selftest ended")
 
 
 def run(ctx):
@@ -125,7 +125,7 @@ def run(ctx):
             print_exc_safe()
             errs += 1
             if errs > 50:
-                print("zu viele Fehler, App wird beendet")
+                print("too many errors, exiting app")
                 break
             time.sleep(0.05)
         time.sleep(0.002)

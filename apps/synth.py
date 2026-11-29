@@ -31,11 +31,11 @@ from apps._common import (
     wf_sample,
 )
 
-PLAY_BUTTONS = ["W", "A", "S", "D", "I", "J", "K"]  # 7 Tasten
-WHOLE_STEP = 2  # Ganzton = 2 Halbtoene
+LEFT_BUTTONS = ["W", "A", "S", "D"]   # left: C C# D D#
+RIGHT_BUTTONS = ["I", "J", "K"]       # I: +4 (E F F# G)  K: +8 (G# A A# H)  J: chords
 
 TITLE = "Synth"
-DESC = "12 Tasten: links+rechts komb., L kurz EDIT, L 1s Ende"
+DESC = "WASD: C C# D D# | I:+4 E F F# G | K:+8 G# A A# H | J: chords, tap L=EDIT, hold L=exit"
 SC_W, SC_H = 156, 30
 SC_X, SC_Y = 2, 38
 KEY_Y = 86
@@ -192,7 +192,7 @@ class App:
                     notes.append(n)
             except Exception:
                 print_exc_safe()
-                print("note_on Fehler bei midi", midi)
+                print("note_on error at midi", midi)
         self.active[midi] = notes
         if source is not None:
             self.btn_note[midi] = source
@@ -219,7 +219,7 @@ class App:
             self.mixer.voice[1].play(self.song_wave)
             self.song_name = name
         except Exception as e:
-            print("play_song Fehler:", repr(e))
+            print("play_song error:", repr(e))
             self.song_wave = None
             self.song_name = ""
 
@@ -257,21 +257,24 @@ class App:
         if self.mode_play:
             base = self.base_midi()
             want = {}
-            offs = []
-            for i, b in enumerate(PLAY_BUTTONS):
-                if b in now_pressed:
-                    off = i * WHOLE_STEP
-                    midi = base + off
-                    if 0 <= midi < 128:
-                        want[midi] = b
-                        offs.append(off)
-            # nur direkt benachbarte Tasten (1 Ganzton Abstand) -> einzelner Ton dazwischen
-            offs.sort()
-            for a, b in zip(offs, offs[1:]):
-                if b - a == WHOLE_STEP:
-                    midi = base + a + 1
-                    if 0 <= midi < 128 and midi not in want:
-                        want[midi] = "+"
+            left = [b for b in LEFT_BUTTONS if b in now_pressed]
+            if left:
+                if "J" in now_pressed:
+                    # J + linke Taste = Dur-Akkord auf dem Grundton (root, +4, +7)
+                    for i, b in enumerate(LEFT_BUTTONS):
+                        if b in left:
+                            root = base + i
+                            for iv in (0, 4, 7):
+                                midi = root + iv
+                                if 0 <= midi < 128:
+                                    want[midi] = b + "+J"
+                else:
+                    shift = 4 if "I" in now_pressed else (8 if "K" in now_pressed else 0)
+                    for i, b in enumerate(LEFT_BUTTONS):
+                        if b in left:
+                            midi = base + shift + i
+                            if 0 <= midi < 128:
+                                want[midi] = b
             for midi, src in want.items():
                 if midi not in self.active:
                     self.note_on(midi, 110, source=src)
@@ -326,7 +329,7 @@ class App:
         self.stop_song()
         if self.audio_stop is not None:
             self.audio_stop()
-        print("synth beendet")
+        print("synth ended")
 
 
 def run(ctx):
@@ -341,7 +344,7 @@ def run(ctx):
             print_exc_safe()
             errs += 1
             if errs > 50:
-                print("zu viele Fehler, App wird beendet")
+                print("too many errors, exiting app")
                 break
             time.sleep(0.05)
         time.sleep(0.002)
