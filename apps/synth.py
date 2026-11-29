@@ -31,8 +31,8 @@ from apps._common import (
     wf_sample,
 )
 
-LEFT_BUTTONS = ["W", "A", "S", "D"]
-RIGHT_BUTTONS = ["I", "J", "K"]
+PLAY_BUTTONS = ["W", "A", "S", "D", "I", "J", "K"]  # 7 Tasten
+WHOLE_STEP = 2  # Ganzton = 2 Halbtoene
 
 TITLE = "Synth"
 DESC = "12 Tasten: links+rechts komb., L kurz EDIT, L 1s Ende"
@@ -61,6 +61,7 @@ class App:
         self.wf_idx = int(self.settings.get("waveform", 0)) % len(WAVEFORMS)
         self.octave = int(self.settings.get("octave", 4))
         self.volume = float(self.settings.get("volume", 0.8))
+        self.chorus = bool(self.settings.get("chorus", 1))
         self.g = displayio.Group()
         display.root_group = self.g
         bg_pal = displayio.Palette(1)
@@ -178,8 +179,9 @@ class App:
             try:
                 if self.audio_start is not None:
                     self.audio_start()
-                amp = max(0.05, vel / 127.0) * 0.6
-                for detune in (0.0, 0.004):
+                amp = max(0.05, vel / 127.0) * 0.6 * self.volume
+                detunes = (0.0, 0.004) if self.chorus else (0.0,)
+                for detune in detunes:
                     n = synthio.Note(
                         frequency=mtof(midi) * (2.0 ** (detune / 12.0)),
                         envelope=self.make_envelope(),
@@ -255,18 +257,21 @@ class App:
         if self.mode_play:
             base = self.base_midi()
             want = {}
-            for ri, rb in enumerate(RIGHT_BUTTONS):
-                if rb in now_pressed:
-                    want[base + ri] = rb
-            for li, lb in enumerate(LEFT_BUTTONS):
-                if lb in now_pressed:
-                    combo = any(rb in now_pressed for rb in RIGHT_BUTTONS)
-                    if combo:
-                        for ri, rb in enumerate(RIGHT_BUTTONS):
-                            if rb in now_pressed:
-                                want[base + li * 3 + ri] = lb + "+" + rb
-                    else:
-                        want[base + 4 + li] = lb
+            offs = []
+            for i, b in enumerate(PLAY_BUTTONS):
+                if b in now_pressed:
+                    off = i * WHOLE_STEP
+                    midi = base + off
+                    if 0 <= midi < 128:
+                        want[midi] = b
+                        offs.append(off)
+            # 2+ Tasten: Toeene dazwischen mitspielen (wenn existent)
+            if len(offs) >= 2:
+                lo, hi = min(offs), max(offs)
+                for s in range(lo + 1, hi):
+                    midi = base + s
+                    if 0 <= midi < 128 and midi not in want:
+                        want[midi] = "+"
             for midi, src in want.items():
                 if midi not in self.active:
                     self.note_on(midi, 110, source=src)

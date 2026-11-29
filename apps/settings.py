@@ -19,7 +19,7 @@ from apps._common import (
 TITLE = "Settings"
 DESC = "W/S Reihe, A/D wert, I speichern, L halten Ende"
 
-ROWS = ["Waveform", "Oktave", "Volume"]
+ROWS = ["Waveform", "Oktave", "Volume", "Scanlines", "Chorus"]
 
 
 class App:
@@ -35,13 +35,15 @@ class App:
         self.wf = int(self.settings.get("waveform", 0)) % len(WAVEFORMS)
         self.octave = int(self.settings.get("octave", 4))
         self.vol = float(self.settings.get("volume", 0.8))
+        self.scan = bool(self.settings.get("scanlines", 1))
+        self.chorus = bool(self.settings.get("chorus", 1))
         self.sel = 0
         self.g, self.bmp, self.pal = make_screen(display, 8)
         self.g.append(make_label("SETTINGS", 2, 12, C_ACCENT))
         self.row_labels = []
         self.val_labels = []
         for i, name in enumerate(ROWS):
-            y = 34 + i * 22
+            y = 30 + i * 18
             rl = make_label(name, 4, y, C_TEXT)
             vl = make_label("", 100, y, C_ACCENT)
             self.row_labels.append(rl)
@@ -65,6 +67,8 @@ class App:
         self.val_labels[0].text = WAVEFORMS[self.wf][0]
         self.val_labels[1].text = "OCT%d" % self.octave
         self.val_labels[2].text = "%d%%" % int(self.vol * 100)
+        self.val_labels[3].text = "an" if self.scan else "aus"
+        self.val_labels[4].text = "an" if self.chorus else "aus"
 
     def frame(self):
         now, edges, t, exit_req = self.pad.poll()
@@ -83,14 +87,26 @@ class App:
                 self.wf = (self.wf + d) % len(WAVEFORMS)
             elif self.sel == 1:
                 self.octave = max(1, min(7, self.octave + d))
-            else:
+            elif self.sel == 2:
                 self.vol = max(0.0, min(1.0, round(self.vol + d * 0.05, 2)))
+            elif self.sel == 3:
+                self.scan = not self.scan
+            else:
+                self.chorus = not self.chorus
             changed = True
         if "I" in edges:
             self.settings["waveform"] = self.wf
             self.settings["octave"] = self.octave
             self.settings["volume"] = self.vol
+            self.settings["scanlines"] = 1 if self.scan else 0
+            self.settings["chorus"] = 1 if self.chorus else 0
             self.save()
+            try:
+                import apps._common as _ac
+
+                _ac.SCANLINES = self.scan
+            except Exception:
+                pass
             self.msg.text = "gespeichert!"
             self.msg.color = C_ON
             if self.ctx.get("mixer") is not None:

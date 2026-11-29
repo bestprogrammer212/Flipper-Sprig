@@ -75,6 +75,7 @@ def make_label(text, x, y, color=C_TEXT, scale=1):
 
 _scan_bmp = None
 _scan_pal = None
+SCANLINES = True
 
 
 def print_exc_safe():
@@ -99,6 +100,8 @@ def print_exc_safe():
 def make_scanlines():
     global _scan_bmp, _scan_pal
     try:
+        if not SCANLINES:
+            return None
         if _scan_bmp is None:
             _scan_pal = displayio.Palette(2)
             _scan_pal[0] = 0x000000
@@ -110,7 +113,7 @@ def make_scanlines():
                     _scan_pal.make_transparent(0)
                 except Exception:
                     pass
-            _scan_bmp = displayio.Bitmap(WIDTH, HEIGHT, 2)
+            _scan_bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)  # 1 bit = 2560 B, einmalig gecached
             _scan_bmp.fill(0)
             for y in range(0, HEIGHT, 2):
                 for x in range(WIDTH):

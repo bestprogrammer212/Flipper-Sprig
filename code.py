@@ -73,6 +73,8 @@ def backlight_on():
         bl = digitalio.DigitalInOut(PIN_BL)
         bl.direction = digitalio.Direction.OUTPUT
         bl.value = True
+    except ValueError:
+        pass  # Pin schon belegt (z.B. board.DISPLAY-Backlight) - ok
     except Exception as e:
         print("backlight Fehler:", repr(e))
 
@@ -195,7 +197,7 @@ def get_display():
         except Exception:
             pass
         try:
-            d.auto_refresh = True
+            d.auto_refresh = False  # manuelles refresh via screen_refresh (spart SPI-Traffic)
         except Exception:
             pass
         return d
@@ -220,15 +222,15 @@ def get_display():
     # exakt wie offizielles board.c: 160x128, colstart=0, rowstart=0, rotation=270, bgr
     try:
         d = ST7735R(bus, width=WIDTH, height=HEIGHT, rotation=270, bgr=True,
-                    colstart=0, rowstart=0, auto_refresh=True)
+                    colstart=0, rowstart=0, auto_refresh=False)
     except TypeError:
         d = ST7735R(bus, width=WIDTH, height=HEIGHT, rotation=270, bgr=True)
+        try:
+            d.auto_refresh = False
+        except Exception:
+            pass
     try:
         d.brightness = 1.0
-    except Exception:
-        pass
-    try:
-        d.auto_refresh = True
     except Exception:
         pass
     print("display: manueller ST7735R auf SPI0 initialisiert")
@@ -262,26 +264,34 @@ def make_label(text, x, y, color=C_TEXT, scale=1):
     return lb
 
 
+_scan_bmp = None
+_scan_pal = None
+
+
 def make_scanlines():
+    global _scan_bmp, _scan_pal
     try:
+        if not settings.get("scanlines", 1):
+            return None
         import displayio
 
-        pal = displayio.Palette(2)
-        pal[0] = 0x000000
-        pal[1] = 0x000000
-        try:
-            pal.transparent_index = 0
-        except Exception:
+        if _scan_bmp is None:
+            _scan_pal = displayio.Palette(2)
+            _scan_pal[0] = 0x000000
+            _scan_pal[1] = 0x000000
             try:
-                pal.make_transparent(0)
+                _scan_pal.transparent_index = 0
             except Exception:
-                pass
-        bmp = displayio.Bitmap(WIDTH, HEIGHT, 2)
-        bmp.fill(0)
-        for y in range(0, HEIGHT, 2):
-            for x in range(WIDTH):
-                bmp[x, y] = 1
-        return make_tilegrid(bmp, pal)
+                try:
+                    _scan_pal.make_transparent(0)
+                except Exception:
+                    pass
+            _scan_bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)  # 1 bit = 2560 B, einmalig
+            _scan_bmp.fill(0)
+            for y in range(0, HEIGHT, 2):
+                for x in range(WIDTH):
+                    _scan_bmp[x, y] = 1
+        return make_tilegrid(_scan_bmp, _scan_pal)
     except Exception as e:
         print("scanlines uebersprungen:", repr(e))
         return None
@@ -339,7 +349,7 @@ led_l = None
 synth = None
 mixer = None
 audio = None
-settings = {"waveform": 0, "octave": 4, "volume": 0.8}
+settings = {"waveform": 0, "octave": 4, "volume": 0.8, "scanlines": 1, "chorus": 1}
 app_mods = {}
 
 
@@ -375,7 +385,7 @@ def init_display():
     g.append(make_tilegrid(bmp, pal))
     display.root_group = g          # erst Hintergrund setzen ...
     try:
-        display.auto_refresh = True
+        display.auto_refresh = False
     except Exception:
         pass
     for _ in range(3):              # ... dann Refresh hart erzwingen
@@ -409,6 +419,12 @@ def load_settings():
 
         with open("settings.json") as f:
             settings.update(json.load(f))
+    except Exception:
+        pass
+    try:
+        import apps._common as _ac
+
+        _ac.SCANLINES = bool(settings.get("scanlines", 1))
     except Exception:
         pass
 
@@ -971,6 +987,10 @@ def menu_loop():
                             screen_refresh(display)
                             time.sleep(0.05)
                     audio_stop()
+                    try:
+                        display.root_group = None  # App-Bitmaps freigeben
+                    except Exception:
+                        pass
                     gc.collect()
                     if led_r is not None:
                         led_r.duty_cycle = 1200
@@ -1010,6 +1030,10 @@ def menu_loop():
                             screen_refresh(display)
                             time.sleep(0.05)
                     audio_stop()
+                    try:
+                        display.root_group = None
+                    except Exception:
+                        pass
                     gc.collect()
                     if led_r is not None:
                         led_r.duty_cycle = 1200
@@ -1029,8 +1053,9 @@ def menu_loop():
                     S.pop("anim", None)
                 else:
                     S["pos"] = anim["from"] + (anim["to"] - anim["from"]) * ease_out(p)
-            if S["mode"] == "carousel":
+            if S["mode"] == "carousel" and (anim is not None or t - S.get("last_paint", 0.0) > 0.05):
                 paint(S["pos"])
+                S["last_paint"] = t
             acc = S.get("acc")
             if acc is not None:
                 acc.x = 2 + int((t * 60) % (WIDTH - 12))
