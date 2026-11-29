@@ -2,28 +2,94 @@ import gc
 import time
 import traceback
 
-import displayio
+import board
+import digitalio
 
-from picoware.applications import desktop
-from picoware.system import audio as audio_mod
-from picoware.system import storage as storage_mod
-from picoware.system.colors import C_ACCENT, C_BG, C_ON, C_PANEL
-from picoware.system.display import HEIGHT, WIDTH, SprigDisplay, make_label, make_scanlines, make_tilegrid
-from picoware.system.input import Input, init_buttons, init_leds
-from picoware.system.view import View
-from picoware.system.view_manager import ViewManager
+PIN_BL = board.GP17
 
-screen = SprigDisplay()
+
+def backlight_on():
+    try:
+        bl = digitalio.DigitalInOut(PIN_BL)
+        bl.direction = digitalio.Direction.OUTPUT
+        bl.value = True
+    except Exception as e:
+        print("backlight Fehler:", repr(e))
+
+
+backlight_on()
+
+
+def fatal_screen(msg):
+    try:
+        import busio
+        import displayio
+        import fourwire
+        import terminalio
+        from adafruit_display_text import label
+        from adafruit_st7735r import ST7735R
+
+        displayio.release_displays()
+        spi = busio.SPI(board.GP18, MOSI=board.GP19, MISO=board.GP16)
+        bus = fourwire.FourWire(spi, command=board.GP22, chip_select=board.GP20, reset=board.GP26)
+        disp = ST7735R(bus, width=160, height=128, rotation=270, bgr=True)
+        g = displayio.Group()
+        pal = displayio.Palette(1)
+        pal[0] = 0x0C0500
+        bmp = displayio.Bitmap(160, 128, 1)
+        bmp.fill(0)
+        g.append(displayio.TileGrid(bitmap=bmp, pixel_shader=pal))
+        lb = label.Label(terminalio.FONT, text="!! BOOT FEHLER !!", color=0xFFB000)
+        lb.x = 2
+        lb.y = 12
+        g.append(lb)
+        for i, line in enumerate(str(msg).split("\n")[:10]):
+            l2 = label.Label(terminalio.FONT, text=line[:26], color=0xFF8020)
+            l2.x = 2
+            l2.y = 28 + i * 10
+            g.append(l2)
+        disp.root_group = g
+        for _ in range(5):
+            disp.refresh()
+            time.sleep(0.05)
+    except Exception as e:
+        print("fatal_screen Fehler:", repr(e))
+
+
+try:
+    import displayio
+
+    from picoware.applications import desktop
+    from picoware.system import audio as audio_mod
+    from picoware.system import storage as storage_mod
+    from picoware.system.colors import C_ACCENT, C_BG, C_ON, C_PANEL
+    from picoware.system.display import HEIGHT, WIDTH, SprigDisplay, make_label, make_scanlines, make_tilegrid
+    from picoware.system.input import Input, init_buttons, init_leds
+    from picoware.system.view import View
+    from picoware.system.view_manager import ViewManager
+
+    _imports_ok = True
+except Exception as e:
+    traceback.print_exc()
+    _imports_ok = False
+    fatal_screen("IMPORT FEHLER:\n%s\nALLE DATEIEN\nkopieren!" % repr(e))
+
+screen = SprigDisplay() if _imports_ok else None
 boot_label = None
 boot_bar = None
 boot_root = None
+buttons = {}
+led_r = None
+led_l = None
+inp = None
 
 
 def boot_msg(msg):
     print("BOOT:", msg)
     if boot_label is not None:
         boot_label.text = ("BOOT " + msg)[:24]
-    screen.refresh()
+    if screen is not None:
+        screen.refresh()
 
 
 def draw_progress(done, total):
@@ -35,7 +101,8 @@ def draw_progress(done, total):
         v = 1 if x < filled else 0
         for y in range(4):
             boot_bar[x, y] = v
-    screen.refresh()
+    if screen is not None:
+        screen.refresh()
 
 
 def init_display():
@@ -48,7 +115,7 @@ def init_display():
     bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
     bmp.fill(0)
     boot_root.append(make_tilegrid(bmp, pal))
-    boot_root.append(make_label("SPRIGWARE", 2, 9, C_ACCENT, scale=2))
+    boot_root.append(make_label("//SPRIGWARE", 2, 9, C_ACCENT, scale=2))
     boot_label = make_label("BOOT...", 2, 44, C_ON)
     boot_root.append(boot_label)
     bar_pal = displayio.Palette(2)
@@ -57,7 +124,9 @@ def init_display():
     boot_bar = displayio.Bitmap(WIDTH - 20, 4, 2)
     boot_bar.fill(0)
     boot_root.append(make_tilegrid(boot_bar, bar_pal, x=10, y=112))
-    boot_root.append(make_scanlines())
+    _sc = make_scanlines()
+    if _sc is not None:
+        boot_root.append(_sc)
     screen.refresh()
 
 
@@ -78,6 +147,7 @@ def init_audio():
 
 
 def boot():
+    global boot_root
     steps = (init_display, load_settings, init_inputs, init_audio)
     total = len(steps)
     for i, step in enumerate(steps):
@@ -94,25 +164,31 @@ def boot():
         for _ in range(3):
             screen.refresh()
             time.sleep(0.05)
+    boot_root = None
     gc.collect()
     boot_msg("READY")
     print("boot fertig, display ok:", screen.raw is not None)
 
 
-buttons = {}
-led_r = None
-led_l = None
-inp = None
-
-boot()
-
-vm = ViewManager(screen, buttons, led_r, led_l, inp)
-vm.add(View("desktop_view", desktop.run, desktop.start, desktop.stop))
-vm.switch_to("desktop_view")
-
-while True:
+if not _imports_ok:
+    while True:
+        time.sleep(1)
+else:
     try:
-        vm.run()
+        boot()
+
+        vm = ViewManager(screen, buttons, led_r, led_l, inp)
+        vm.add(View("desktop_view", desktop.run, desktop.start, desktop.stop))
+        vm.switch_to("desktop_view")
+
+        while True:
+            try:
+                vm.run()
+            except Exception as e:
+                print("loop error:", repr(e))
+                time.sleep(0.05)
     except Exception as e:
-        print("loop error:", repr(e))
-        time.sleep(0.05)
+        traceback.print_exc()
+        fatal_screen("FEHLER:\n%s" % repr(e))
+        while True:
+            time.sleep(1)

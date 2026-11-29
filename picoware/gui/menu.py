@@ -44,7 +44,9 @@ class Menu:
             lb = make_label("", 6, y + 10 + i * ROW_H, C_TEXT)
             self.row_labels.append(lb)
             self.group.append(lb)
-        self.group.append(make_scanlines())
+        _sc = make_scanlines()
+        if _sc is not None:
+            self.group.append(_sc)
         self.render()
 
     def attach(self):

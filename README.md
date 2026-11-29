@@ -43,6 +43,15 @@ circup install adafruit_st7735r adafruit_display_text
 
 CircuitPython-UF2 fuer RP2040 zuerst flashen (circuitpython.org), dann die Libs in `lib/`.
 
+## Wichtig: ALLE Dateien kopieren!
+
+Beim Update **das komplette Paket** auf CIRCUITPY kopieren und alte Reste loeschen:
+`code.py`, `picoware/` (komplett), `apps/` (komplett), `lib/` – gemischte alte/neue Staende
+fuehren zu Import-Fehlern. Symptom frueher: schwarzer Screen (Backlight ging erst nach den
+Imports an). Jetzt: Backlight sofort an + "!! BOOT FEHLER !!" mit Meldung auf dem Screen,
+Details im REPL (Thonny). Falls der Screen schwarz bleibt: im REPL nachsehen und die
+Traceback-Zeile melden.
+
 ## Pinbelegung (Sprig-Board)
 
 | Funktion | Pin |

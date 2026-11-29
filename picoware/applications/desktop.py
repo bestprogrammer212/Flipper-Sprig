@@ -239,7 +239,9 @@ def splash(display, buttons):
         lb = make_label(ch, start_x + i * cw, -20, C_ACCENT if i % 2 == 0 else C_TEXT, scale=2)
         g.append(lb)
         letters.append({"lb": lb, "tx": start_x + i * cw, "ty": target_y, "cy": -20 - i * 8, "delay": i * 0.05})
-    g.append(make_scanlines())
+    _sc = make_scanlines()
+    if _sc is not None:
+        g.append(_sc)
     try:
         display.root_group = g
     except Exception:
@@ -379,7 +381,8 @@ def build_carousel(vm):
         minis.append(tg)
 
     scan = make_scanlines()
-    g.append(scan)
+    if scan is not None:
+        g.append(scan)
     src = "SD" if storage_mod.SONGS_DIR.startswith("/sd") else "FLASH"
     S.update({
         "group": g, "names": names, "sel": 0, "sel_float": 0.0, "big_idx": -1,

@@ -119,5 +119,7 @@ def make_screen(display, depth=4):
         pal[6] = C_ON
     bmp.fill(0)
     g.append(make_tilegrid(bmp, pal))
-    g.append(make_scanlines())
+    _sc = make_scanlines()
+    if _sc is not None:
+        g.append(_sc)
     return g, bmp, pal
