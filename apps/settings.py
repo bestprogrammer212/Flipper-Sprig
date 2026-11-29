@@ -3,6 +3,7 @@ import time
 import traceback
 
 from apps._common import (
+    print_exc_safe,
     C_ACCENT,
     C_DIM,
     C_ON,
@@ -129,7 +130,7 @@ def run(ctx):
                 break
             errs = 0
         except Exception:
-            traceback.print_exc()
+            print_exc_safe()
             errs += 1
             if errs > 50:
                 print("zu viele Fehler, App wird beendet")
@@ -139,5 +140,5 @@ def run(ctx):
     try:
         a.cleanup()
     except Exception:
-        traceback.print_exc()
+        print_exc_safe()
     gc.collect()

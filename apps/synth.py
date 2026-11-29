@@ -7,6 +7,7 @@ import displayio
 import synthio
 
 from apps._common import (
+    print_exc_safe,
     C_ACCENT,
     C_BG,
     C_DIM,
@@ -153,7 +154,7 @@ class App:
     def refresh_status(self):
         src = "SD" if self.songs_dir.startswith("/sd") else "FLASH"
         song_txt = self.songs[self.song_idx] if self.songs and not self.song_name else (self.song_name or "-")
-        self.status_label.text = ("%s %d/%d %s" % (src, self.song_idx + 1 if self.songs else 0, len(self.songs), song_txt))[:20]
+        self.status_label.text = ("%s %d/%d %s" % (src, self.song_idx + 1 if self.songs else 0, len(self.songs), song_txt))[:14]
 
     def refresh_notes(self):
         self.notes_label.text = " ".join(
@@ -188,7 +189,7 @@ class App:
                     self.synth.press(n)
                     notes.append(n)
             except Exception:
-                traceback.print_exc()
+                print_exc_safe()
                 print("note_on Fehler bei midi", midi)
         self.active[midi] = notes
         if source is not None:
@@ -209,11 +210,16 @@ class App:
         if self.mixer is None:
             self.song_name = name
             return
-        if self.audio_start is not None:
-            self.audio_start()
-        self.song_wave = audiocore.WaveFile(open(self.songs_dir + "/" + name, "rb"))
-        self.mixer.voice[1].play(self.song_wave)
-        self.song_name = name
+        try:
+            if self.audio_start is not None:
+                self.audio_start()
+            self.song_wave = audiocore.WaveFile(open(self.songs_dir + "/" + name, "rb"))
+            self.mixer.voice[1].play(self.song_wave)
+            self.song_name = name
+        except Exception as e:
+            print("play_song Fehler:", repr(e))
+            self.song_wave = None
+            self.song_name = ""
 
     def stop_song(self):
         try:
@@ -239,9 +245,9 @@ class App:
                 self.last_edge[n] = t
         if "L" in edges:
             self.l_down = t
+        if self.l_down >= 0.0 and t - self.l_down >= 1.0:
+            return True
         if "L" not in now_pressed and self.l_down >= 0.0:
-            if t - self.l_down >= 1.0:
-                return True
             self.mode_play = not self.mode_play
             self.refresh_info()
             self.l_down = -1.0
@@ -327,7 +333,7 @@ def run(ctx):
                 break
             errs = 0
         except Exception:
-            traceback.print_exc()
+            print_exc_safe()
             errs += 1
             if errs > 50:
                 print("zu viele Fehler, App wird beendet")
@@ -337,5 +343,5 @@ def run(ctx):
     try:
         a.cleanup()
     except Exception:
-        traceback.print_exc()
+        print_exc_safe()
     gc.collect()

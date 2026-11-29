@@ -3,6 +3,7 @@ import time
 import traceback
 
 from apps._common import (
+    print_exc_safe,
     C_ACCENT,
     C_DIM,
     C_ON,
@@ -33,7 +34,7 @@ class App:
         self.g.append(make_label("LED-STEUERUNG", 2, 12, C_ACCENT))
         self.lr_label = make_label("", 2, 50, C_TEXT)
         self.ll_label = make_label("", 2, 90, C_TEXT)
-        self.g.append(make_label("W/S links  A/D rechts  K Blink  I aus", 2, HEIGHT - 8, C_DIM))
+        self.g.append(make_label("W/S=A/D K=blink I=aus", 2, HEIGHT - 8, C_DIM))
         self.g.append(self.lr_label)
         self.g.append(self.ll_label)
         self.duty_r = 0
@@ -96,7 +97,7 @@ def run(ctx):
                 break
             errs = 0
         except Exception:
-            traceback.print_exc()
+            print_exc_safe()
             errs += 1
             if errs > 50:
                 print("zu viele Fehler, App wird beendet")
@@ -106,5 +107,5 @@ def run(ctx):
     try:
         a.cleanup()
     except Exception:
-        traceback.print_exc()
+        print_exc_safe()
     gc.collect()

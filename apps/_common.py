@@ -77,6 +77,25 @@ _scan_bmp = None
 _scan_pal = None
 
 
+def print_exc_safe():
+    # alte CircuitPython-Versionen haben kein traceback.print_exc()
+    import sys
+    import traceback
+
+    pe = getattr(traceback, "print_exc", None)
+    if pe is not None:
+        try:
+            pe()
+        except Exception:
+            pass
+        return
+    try:
+        ei = sys.exc_info()
+        traceback.print_exception(ei[0], ei[1], ei[2])
+    except Exception:
+        pass
+
+
 def make_scanlines():
     global _scan_bmp, _scan_pal
     try:
@@ -84,7 +103,13 @@ def make_scanlines():
             _scan_pal = displayio.Palette(2)
             _scan_pal[0] = 0x000000
             _scan_pal[1] = 0x000000
-            _scan_pal.transparent_index = 0
+            try:
+                _scan_pal.transparent_index = 0
+            except Exception:
+                try:
+                    _scan_pal.make_transparent(0)
+                except Exception:
+                    pass
             _scan_bmp = displayio.Bitmap(WIDTH, HEIGHT, 2)
             _scan_bmp.fill(0)
             for y in range(0, HEIGHT, 2):
@@ -113,9 +138,8 @@ class Pad:
         if "L" in edges:
             self.l_down = t
         exit_req = False
-        if "L" not in now and self.l_down >= 0.0:
-            if t - self.l_down >= 1.0:
-                exit_req = True
+        if self.l_down >= 0.0 and t - self.l_down >= 1.0:
+            exit_req = True
             self.l_down = -1.0
         self.prev = now
         return now, edges, t, exit_req

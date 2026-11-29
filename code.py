@@ -1,10 +1,27 @@
 import gc
 import os
+import sys
 import time
 import traceback
 
 import board
 import digitalio
+
+
+def print_exc_safe():
+    # alte CircuitPython-Versionen haben kein traceback.print_exc()
+    pe = getattr(traceback, "print_exc", None)
+    if pe is not None:
+        try:
+            pe()
+        except Exception:
+            pass
+        return
+    try:
+        ei = sys.exc_info()
+        traceback.print_exception(ei[0], ei[1], ei[2])
+    except Exception:
+        pass
 
 WIDTH = 160
 HEIGHT = 128
@@ -82,6 +99,11 @@ def raw_solid(color565, ms=250):
     try:
         import busio
 
+        try:
+            import displayio
+            displayio.release_displays()   # Pins freigeben (warmes REPL: GP18/GP17 sonst "in use")
+        except Exception:
+            pass
         spi = busio.SPI(PIN_SCK, MOSI=PIN_MOSI, MISO=PIN_MISO)
         cs = digitalio.DigitalInOut(PIN_TFT_CS)
         cs.direction = digitalio.Direction.OUTPUT
@@ -247,7 +269,13 @@ def make_scanlines():
         pal = displayio.Palette(2)
         pal[0] = 0x000000
         pal[1] = 0x000000
-        pal.transparent_index = 0
+        try:
+            pal.transparent_index = 0
+        except Exception:
+            try:
+                pal.make_transparent(0)
+            except Exception:
+                pass
         bmp = displayio.Bitmap(WIDTH, HEIGHT, 2)
         bmp.fill(0)
         for y in range(0, HEIGHT, 2):
@@ -436,7 +464,7 @@ def audio_start():
         audio.play(mixer)
         audio_playing = True
     except Exception:
-        traceback.print_exc()
+        print_exc_safe()
 
 
 def audio_stop():
@@ -475,7 +503,7 @@ def app_info(name):
         mod = load_app(name)
         return getattr(mod, "TITLE", name), getattr(mod, "DESC", "")
     except Exception:
-        traceback.print_exc()
+        print_exc_safe()
         return name, "(ladefehler)"
 
 
@@ -502,9 +530,8 @@ class Pad:
         if "L" in edges:
             self.l_down = t
         exit_req = False
-        if "L" not in now and self.l_down >= 0.0:
-            if t - self.l_down >= 1.0:
-                exit_req = True
+        if self.l_down >= 0.0 and t - self.l_down >= 1.0:
+            exit_req = True
             self.l_down = -1.0
         self.prev = now
         return now, edges, t, exit_req
@@ -753,7 +780,7 @@ def paint(pos):
         on = abs(off) < 0.5
         tg.pixel_shader[0] = C_SEL if on else C_PANEL
         tg.pixel_shader[1] = C_ACCENT if on else C_DIM
-        tg.x = 70 + off * MINI_GAP
+        tg.x = int(70 + off * MINI_GAP)
         tg.y = 102
     if S["big_idx"] != sel:
         S["big_idx"] = sel
@@ -770,7 +797,7 @@ def paint(pos):
     title, d = app_info(names[sel])
     S["name_lb"].text = title[:12].upper()
     S["name_lb"].x = max(2, (WIDTH - 12 * len(S["name_lb"].text)) // 2)
-    S["desc"].text = ("%d Apps FLASH | %s" % (n, d))[:30]
+    S["desc"].text = ("%d Apps FLASH | %s" % (n, d))[:26]
 
 
 def build_list(names, sel):
@@ -889,7 +916,7 @@ def boot():
             step()
             boot_msg(step.__name__ + " ok")
         except Exception:
-            traceback.print_exc()
+            print_exc_safe()
             boot_msg(step.__name__ + " FEHLER")
     draw_progress(total, total)
     if display is not None:
@@ -910,10 +937,15 @@ def menu_loop():
         show_error("keine apps/ gefunden")
     sel = 0
     pad = Pad(buttons)
-    splash()
-    wait_release()
     first = True
-    build_carousel(names, sel)
+    try:
+        splash()
+        wait_release()
+        build_carousel(names, sel)
+    except Exception:
+        print_exc_safe()
+        if "names" not in S:
+            show_error("menu aufbau fehlgeschlagen - s. REPL")
     while True:
         try:
             now, edges, t, exit_req = pad.poll()
@@ -932,7 +964,7 @@ def menu_loop():
                     try:
                         load_app(name).run(ctx)
                     except Exception:
-                        traceback.print_exc()
+                        print_exc_safe()
                         show_error("APP-FEHLER s. REPL")
                         t0 = time.monotonic()
                         while time.monotonic() - t0 < 1.5:
@@ -971,7 +1003,7 @@ def menu_loop():
                     try:
                         load_app(name).run(ctx)
                     except Exception:
-                        traceback.print_exc()
+                        print_exc_safe()
                         show_error("APP-FEHLER s. REPL")
                         t0 = time.monotonic()
                         while time.monotonic() - t0 < 1.5:
@@ -1108,7 +1140,7 @@ try:
     }
     menu_loop()
 except Exception as e:
-    traceback.print_exc()
+    print_exc_safe()
     try:
         fatal_screen("FEHLER:\n%s" % repr(e))
     except Exception:

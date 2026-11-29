@@ -4,6 +4,7 @@ import time
 import traceback
 
 from apps._common import (
+    print_exc_safe,
     C_ACCENT,
     C_TEXT,
     C_WARN,
@@ -42,7 +43,7 @@ class App:
     def reset(self):
         self.py = 60
         self.ay = HEIGHT // 2 - PADDLE_H // 2
-        self.bx = HEIGHT // 2
+        self.bx = WIDTH // 2
         self.by = 60
         self.ps = 0
         self.as_ = 0
@@ -100,7 +101,7 @@ class App:
             for y in range(PADDLE_H):
                 for x in range(PADDLE_W):
                     self.bmp[2 + x, self.py + y] = 1
-                    self.bmp[WIDTH - PADDLE_W - 2 + x, self.ay + y] = 1
+                    self.bmp[WIDTH - PADDLE_W - 2 + x, int(self.ay) + y] = 1
             if self.served:
                 for y in range(BALL):
                     for x in range(BALL):
@@ -130,7 +131,7 @@ def run(ctx):
                 break
             errs = 0
         except Exception:
-            traceback.print_exc()
+            print_exc_safe()
             errs += 1
             if errs > 50:
                 print("zu viele Fehler, App wird beendet")
@@ -140,5 +141,5 @@ def run(ctx):
     try:
         a.cleanup()
     except Exception:
-        traceback.print_exc()
+        print_exc_safe()
     gc.collect()
