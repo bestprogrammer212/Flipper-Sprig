@@ -37,6 +37,11 @@ def mtof(m):
     return 440.0 * 2.0 ** ((m - 69) / 12.0)
 
 
+def ease_out(p):
+    p = max(0.0, min(1.0, p))
+    return 1.0 - (1.0 - p) ** 3
+
+
 def screen_refresh(display):
     if display is None:
         return
@@ -124,8 +129,11 @@ def make_tilegrid(bitmap, pal, x=0, y=0):
     return displayio.TileGrid(bitmap=bitmap, pixel_shader=pal, x=x, y=y)
 
 
-def make_label(text, x, y, color=C_TEXT):
-    lb = label.Label(terminalio.FONT, text=text, color=color)
+def make_label(text, x, y, color=C_TEXT, scale=1):
+    try:
+        lb = label.Label(terminalio.FONT, text=text, color=color, scale=scale)
+    except TypeError:
+        lb = label.Label(terminalio.FONT, text=text, color=color)
     lb.x = x
     lb.y = y
     return lb

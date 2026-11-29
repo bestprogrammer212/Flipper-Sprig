@@ -8,12 +8,14 @@ Flipper-Style-Launcher mit Apps im Ordner `apps/`. Erste App: `synth` (interakti
 code.py            Launcher (Menue, Boot, Audio, SD, Tasten)
 settings.json      wird automatisch angelegt (waveform/octave/volume)
 apps/__init__.py   leer
-apps/_common.py    gemeinsame Helper/Farben/Pad (Prefix "_" = keine App)
-apps/synth.py      Synth
+apps/_common.py    gemeinsame Helper/Farben/Pad/ease_out (Prefix "_" = keine App)
+apps/synth.py      Synth (Klavier, Oszilloskop, Songs)
 apps/snake.py      Snake-Spiel
 apps/pong.py       Pong gegen CPU
-apps/dice.py       Wuerfel
-apps/leds.py       LED-Steuerung (PWM)
+apps/dice.py       Wuerfel (mit Roll-Animation)
+apps/leds.py       LED-Steuerung (PWM-Balken)
+apps/clock.py      Uptime-Uhr (blinkender Doppelpunkt, Sekundenbalken)
+apps/selftest.py   Hardware-Check (Display/Tasten/Audio/SD + Piep)
 songs/             WAV-Songs (SD-Karte: /sd/songs, sonst interner Flash)
 ```
 
@@ -51,8 +53,14 @@ App `synth`:
 Andere Apps:
 - **snake:** W/A/S/D = Richtung, I = Pause/Neustart
 - **pong:** W/S = Schlaeger, I = Aufschlag/Pause, bis 5 Punkte
-- **dice:** beliebige Taste (I) = wuerfeln, History unten
+- **dice:** beliebige Taste (I) = wuerfeln (mit Animation), History unten
 - **leds:** W/S = linke LED, A/D = rechte LED, K = Blink, I = aus
+- **clock:** Uptime-Uhr
+- **selftest:** I = Piep-Test, zeigt OK/FAIL pro Komponente
+
+UI/Animationen: Boot mit Fortschrittsbalken, Menue mit gleitendem Selektionsbalken,
+Header-Scanner und blinkendem Heartbeat. Display refresht in jeder Loop-Iteration
+(während Audio laeuft auf 10 fps begrenzt, RP2040 I2S/DMA-Konflikt).
 
 ## Songs
 

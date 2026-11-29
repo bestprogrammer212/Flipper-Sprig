@@ -58,6 +58,7 @@ APP_DIR = "apps"
 display = None
 spi = None
 boot_label = None
+boot_bar = None
 audio = None
 synth = None
 mixer = None
@@ -68,9 +69,17 @@ settings = {"waveform": 0, "octave": 4, "volume": 0.8}
 SONGS_DIR = "songs"
 app_mods = {}
 menu_hb = None
+menu_bar = None
+menu_desc = None
+menu_acc = None
 ref_err_shown = False
 audio_playing = False
 last_screen_ref = 0.0
+
+
+def ease_out(p):
+    p = max(0.0, min(1.0, p))
+    return 1.0 - (1.0 - p) ** 3
 
 
 def make_tilegrid(bitmap, pal, x=0, y=0):
@@ -85,8 +94,11 @@ def make_tilegrid(bitmap, pal, x=0, y=0):
     return displayio.TileGrid(bitmap=bitmap, pixel_shader=pal, x=x, y=y)
 
 
-def make_label(text, x, y, color=C_TEXT):
-    lb = label.Label(terminalio.FONT, text=text, color=color)
+def make_label(text, x, y, color=C_TEXT, scale=1):
+    try:
+        lb = label.Label(terminalio.FONT, text=text, color=color, scale=scale)
+    except TypeError:
+        lb = label.Label(terminalio.FONT, text=text, color=color)
     lb.x = x
     lb.y = y
     return lb
@@ -115,8 +127,20 @@ def boot_msg(msg):
     screen_refresh()
 
 
+def draw_progress(done, total):
+    if boot_bar is None:
+        return
+    w = WIDTH - 20
+    filled = w * done // max(1, total)
+    for x in range(w):
+        v = 1 if x < filled else 0
+        for y in range(4):
+            boot_bar[x, y] = v
+    screen_refresh()
+
+
 def init_display():
-    global display, spi, boot_label
+    global display, spi, boot_label, boot_bar
     displayio.release_displays()
     bl = digitalio.DigitalInOut(PIN_BL)
     bl.direction = digitalio.Direction.OUTPUT
@@ -135,9 +159,15 @@ def init_display():
     bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
     bmp.fill(0)
     root.append(make_tilegrid(bmp, pal))
-    root.append(make_label("SPRIG-OS", 2, 9, C_ACCENT))
-    boot_label = make_label("BOOT...", 2, 24, C_ON)
+    root.append(make_label("SPRIG-OS", 2, 9, C_ACCENT, scale=2))
+    boot_label = make_label("BOOT...", 2, 40, C_ON)
     root.append(boot_label)
+    bar_pal = displayio.Palette(2)
+    bar_pal[0] = C_PANEL
+    bar_pal[1] = C_ACCENT
+    boot_bar = displayio.Bitmap(WIDTH - 20, 4, 2)
+    boot_bar.fill(0)
+    root.append(make_tilegrid(boot_bar, bar_pal, x=10, y=112))
     screen_refresh()
 
 
@@ -179,6 +209,17 @@ def init_storage():
         pass
 
 
+def init_inputs():
+    global led_r, led_l
+    led_r = pwmio.PWMOut(PIN_LED_R, frequency=1000, duty_cycle=0)
+    led_l = pwmio.PWMOut(PIN_LED_L, frequency=1000, duty_cycle=0)
+    for name, pin in BUTTON_PINS.items():
+        d = digitalio.DigitalInOut(pin)
+        d.direction = digitalio.Direction.INPUT
+        d.pull = digitalio.Pull.UP
+        buttons[name] = d
+
+
 def init_audio():
     global synth, mixer
     synth_cls = getattr(synthio, "Synthesizer", None) or getattr(synthio, "Synth", None)
@@ -217,17 +258,6 @@ def audio_stop():
     print("audio pausiert")
 
 
-def init_inputs():
-    global led_r, led_l
-    led_r = pwmio.PWMOut(PIN_LED_R, frequency=1000, duty_cycle=0)
-    led_l = pwmio.PWMOut(PIN_LED_L, frequency=1000, duty_cycle=0)
-    for name, pin in BUTTON_PINS.items():
-        d = digitalio.DigitalInOut(pin)
-        d.direction = digitalio.Direction.INPUT
-        d.pull = digitalio.Pull.UP
-        buttons[name] = d
-
-
 def list_apps():
     out = []
     try:
@@ -257,7 +287,12 @@ def app_info(name):
         return name, "(ladefehler)"
 
 
+def row_bar_y(i):
+    return 24 + i * 14
+
+
 def build_menu(names, sel):
+    global menu_bar, menu_desc, menu_acc, menu_hb
     g = displayio.Group()
     bg_pal = displayio.Palette(1)
     bg_pal[0] = C_BG
@@ -271,15 +306,15 @@ def build_menu(names, sel):
     g.append(make_tilegrid(head_bmp, head_pal, x=0, y=0))
     acc_pal = displayio.Palette(1)
     acc_pal[0] = C_ACCENT
-    acc_bmp = displayio.Bitmap(WIDTH, 2, 1)
+    acc_bmp = displayio.Bitmap(10, 2, 1)
     acc_bmp.fill(0)
-    g.append(make_tilegrid(acc_bmp, acc_pal, x=0, y=16))
+    menu_acc = make_tilegrid(acc_bmp, acc_pal, x=2, y=16)
+    g.append(menu_acc)
     g.append(make_label("SPRIG-OS", 2, 11, C_ACCENT))
-    global menu_hb
-    menu_hb = make_label("*", 150, 11, C_ON)
-    g.append(menu_hb)
     src = "SD" if SONGS_DIR.startswith("/sd") else "FLASH"
     g.append(make_label("%d Apps %s" % (len(names), src), 92, 11, C_DIM))
+    menu_hb = make_label("*", 150, 11, C_ON)
+    g.append(menu_hb)
     if not names:
         g.append(make_label("keine Apps in /apps", 2, 40, C_DIM))
     max_rows = 6
@@ -290,13 +325,15 @@ def build_menu(names, sel):
             sel_pal[0] = C_SEL
             sel_bmp = displayio.Bitmap(WIDTH - 4, 13, 1)
             sel_bmp.fill(0)
-            g.append(make_tilegrid(sel_bmp, sel_pal, x=2, y=y - 10))
+            menu_bar = make_tilegrid(sel_bmp, sel_pal, x=2, y=row_bar_y(i))
+            g.append(menu_bar)
             g.append(make_label("> " + name[:22], 6, y, C_ACCENT))
         else:
             g.append(make_label("  " + name[:22], 6, y, C_TEXT))
     if names:
         title, desc = app_info(names[sel % len(names)])
-        g.append(make_label((title + ": " + desc)[:28], 2, 112, C_DIM))
+        menu_desc = make_label((title + ": " + desc)[:28], 2, 112, C_DIM)
+        g.append(menu_desc)
     g.append(make_label("W/S waehlen  I starten", 2, HEIGHT - 6, C_DIM))
     return g
 
@@ -332,6 +369,10 @@ def menu_loop(ctx):
     pressed_prev = set()
     last_edge = {}
     last_ref = 0.0
+    anim_from = 0.0
+    anim_to = 0.0
+    anim_t0 = 0.0
+    animating = False
     while True:
         try:
             now_pressed = {n for n, d in buttons.items() if not d.value}
@@ -344,15 +385,18 @@ def menu_loop(ctx):
             pressed_prev = now_pressed
             if names and display is not None:
                 if "W" in edges or "S" in edges:
-                    sel = (sel + (-1 if "W" in edges else 1)) % len(names)
-                    try:
-                        menu_root = build_menu(names, sel)
-                        display.root_group = menu_root
-                        screen_refresh()
-                    except Exception:
-                        traceback.print_exc()
+                    new_sel = (sel + (-1 if "W" in edges else 1)) % len(names)
+                    if menu_bar is not None:
+                        anim_from = menu_bar.y
+                        anim_to = row_bar_y(new_sel % 6)
+                        anim_t0 = t
+                        animating = True
+                    sel = new_sel
+                    if menu_desc is not None:
+                        title, desc = app_info(names[sel % len(names)])
+                        menu_desc.text = (title + ": " + desc)[:28]
                 elif "I" in edges:
-                    name = names[sel]
+                    name = names[sel % len(names)]
                     print("starte App:", name)
                     try:
                         if led_r is not None:
@@ -374,6 +418,15 @@ def menu_loop(ctx):
                         traceback.print_exc()
                     if led_r is not None:
                         led_r.duty_cycle = 1200
+            if animating and menu_bar is not None:
+                p = (t - anim_t0) / 0.15
+                if p >= 1.0:
+                    menu_bar.y = int(anim_to)
+                    animating = False
+                else:
+                    menu_bar.y = int(anim_from + (anim_to - anim_from) * ease_out(p))
+            if menu_acc is not None:
+                menu_acc.x = 2 + int((t * 60) % (WIDTH - 12))
             if led_l is not None:
                 led_l.duty_cycle = 3000
             if display is not None:
@@ -387,7 +440,10 @@ def menu_loop(ctx):
 
 
 def boot():
-    for step in (init_display, load_settings, init_storage, init_inputs, init_audio):
+    steps = (init_display, load_settings, init_storage, init_inputs, init_audio)
+    total = len(steps)
+    for i, step in enumerate(steps):
+        draw_progress(i, total)
         boot_msg(step.__name__)
         try:
             step()
@@ -395,6 +451,7 @@ def boot():
         except Exception:
             traceback.print_exc()
             boot_msg(step.__name__ + " FEHLER")
+    draw_progress(total, total)
     boot_msg("READY")
     print("boot fertig, display ok:", display is not None)
 

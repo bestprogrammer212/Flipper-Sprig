@@ -48,17 +48,27 @@ def run(ctx):
     history = []
     last_draw = 0.0
     value = 0
+    pending = 0
+    rolling_until = 0.0
+    committed = True
     while True:
         now, edges, t, exit_req = pad.poll()
         if exit_req:
             break
         if "I" in edges or "W" in edges or "A" in edges or "S" in edges or "D" in edges or "J" in edges or "K" in edges:
-            value = random.randint(1, 6)
-            history.insert(0, value)
-            history = history[:8]
+            pending = random.randint(1, 6)
+            rolling_until = t + 0.4
+            committed = False
         if t - last_draw > 0.05:
             last_draw = t
             bmp.fill(0)
+            if t < rolling_until:
+                value = random.randint(1, 6)
+            elif not committed:
+                value = pending
+                history.insert(0, value)
+                history = history[:8]
+                committed = True
             if value:
                 for gx, gy in FACES[value]:
                     cx = OX + 4 + gx * DOT + DOT // 2
