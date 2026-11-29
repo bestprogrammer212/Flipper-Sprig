@@ -8,7 +8,6 @@ from apps._common import (
     C_TEXT,
     HEIGHT,
     Pad,
-    ctx_of,
     make_label,
     make_screen,
     screen_refresh,
@@ -58,29 +57,14 @@ class App:
         print("clock beendet")
 
 
-_app = {}
-
-
-def start(vm):
+def run(ctx):
+    a = App(ctx)
+    while True:
+        if a.frame():
+            break
+        time.sleep(0.002)
     try:
-        _app["a"] = App(ctx_of(vm))
-        return True
+        a.cleanup()
     except Exception:
         traceback.print_exc()
-        return False
-
-
-def run(vm):
-    a = _app.get("a")
-    if a is not None and a.frame():
-        vm.back()
-
-
-def stop(vm):
-    a = _app.pop("a", None)
-    if a is not None:
-        try:
-            a.cleanup()
-        except Exception:
-            traceback.print_exc()
     gc.collect()

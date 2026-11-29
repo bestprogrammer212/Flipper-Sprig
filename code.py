@@ -1,11 +1,54 @@
 import gc
+import os
 import time
 import traceback
 
 import board
 import digitalio
 
-PIN_BL = board.GP17
+WIDTH = 160
+HEIGHT = 128
+
+
+def _pin(name, fallback):
+    return getattr(board, name, fallback)
+
+
+PIN_BL = _pin("TFT_BACKLIGHT", board.GP17)
+PIN_SCK = _pin("SCK", board.GP18)
+PIN_MOSI = _pin("MOSI", board.GP19)
+PIN_MISO = _pin("MISO", board.GP16)
+PIN_TFT_CS = _pin("TFT_CS", board.GP20)
+PIN_TFT_DC = _pin("TFT_DC", board.GP22)
+PIN_TFT_RST = _pin("TFT_RESET", board.GP26)
+PIN_I2S_BCK = _pin("AUDIO_BCLK", board.GP10)
+PIN_I2S_WS = _pin("AUDIO_LRCLK", board.GP11)
+PIN_I2S_DATA = _pin("AUDIO_DIN", board.GP9)
+PIN_LED_R = _pin("BLUE_LED", board.GP4)
+PIN_LED_L = _pin("WHITE_LED", board.GP28)
+
+BUTTON_PINS = {
+    "W": _pin("BUTTON_W", board.GP5),
+    "A": _pin("BUTTON_A", board.GP6),
+    "S": _pin("BUTTON_S", board.GP7),
+    "D": _pin("BUTTON_D", board.GP8),
+    "I": _pin("BUTTON_I", board.GP12),
+    "J": _pin("BUTTON_J", board.GP13),
+    "K": _pin("BUTTON_K", board.GP14),
+    "L": _pin("BUTTON_L", board.GP15),
+}
+
+C_BG = 0x0C0500
+C_PANEL = 0x1E0F00
+C_TEXT = 0xFFB000
+C_DIM = 0x8A5A00
+C_ACCENT = 0xFFD060
+C_ON = 0xFFC040
+C_SEL = 0x5A3800
+C_BAD = 0xFF3020
+
+APP_DIR = "apps"
+SONGS_DIR = "songs"
 
 
 def backlight_on():
@@ -20,34 +63,115 @@ def backlight_on():
 backlight_on()
 
 
+def get_display():
+    d = getattr(board, "DISPLAY", None)
+    if d is not None:
+        try:
+            d.brightness = 1.0
+        except Exception:
+            pass
+        return d
+    import busio
+    import displayio
+    import fourwire
+    from adafruit_st7735r import ST7735R
+
+    displayio.release_displays()
+    backlight_on()
+    try:
+        spi = board.SPI()
+    except Exception:
+        spi = busio.SPI(PIN_SCK, MOSI=PIN_MOSI, MISO=PIN_MISO)
+    bus = fourwire.FourWire(spi, command=PIN_TFT_DC, chip_select=PIN_TFT_CS, reset=PIN_TFT_RST)
+    d = ST7735R(bus, width=WIDTH, height=HEIGHT, rotation=270, bgr=True)
+    try:
+        d.brightness = 1.0
+    except Exception:
+        pass
+    return d
+
+
+def make_tilegrid(bitmap, pal, x=0, y=0):
+    import displayio
+
+    try:
+        return displayio.TileGrid(bitmap, pal, x=x, y=y)
+    except TypeError:
+        pass
+    try:
+        return displayio.TileGrid(bitmap, pixel_shader=pal, x=x, y=y)
+    except TypeError:
+        pass
+    return displayio.TileGrid(bitmap=bitmap, pixel_shader=pal, x=x, y=y)
+
+
+def make_label(text, x, y, color=C_TEXT, scale=1):
+    import terminalio
+    from adafruit_display_text import label
+
+    try:
+        lb = label.Label(terminalio.FONT, text=text, color=color, scale=scale)
+    except TypeError:
+        lb = label.Label(terminalio.FONT, text=text, color=color)
+    lb.x = x
+    lb.y = y
+    return lb
+
+
+def make_scanlines():
+    try:
+        import displayio
+
+        pal = displayio.Palette(2)
+        pal[0] = 0x000000
+        pal[1] = 0x000000
+        pal.transparent_index = 0
+        bmp = displayio.Bitmap(WIDTH, HEIGHT, 2)
+        bmp.fill(0)
+        for y in range(0, HEIGHT, 2):
+            for x in range(WIDTH):
+                bmp[x, y] = 1
+        return make_tilegrid(bmp, pal)
+    except Exception as e:
+        print("scanlines uebersprungen:", repr(e))
+        return None
+
+
+def screen_refresh(display):
+    global ref_err_shown, last_ref
+    if display is None:
+        return
+    t = time.monotonic()
+    if audio_playing and t - last_ref < 0.1:
+        return
+    last_ref = t
+    try:
+        display.refresh()
+    except Exception as e:
+        if not ref_err_shown:
+            ref_err_shown = True
+            print("display.refresh() Fehler:", repr(e))
+
+
+ref_err_shown = False
+last_ref = 0.0
+audio_playing = False
+
+
 def fatal_screen(msg):
     try:
-        import busio
         import displayio
-        import fourwire
-        import terminalio
-        from adafruit_display_text import label
-        from adafruit_st7735r import ST7735R
 
-        displayio.release_displays()
-        spi = busio.SPI(board.GP18, MOSI=board.GP19, MISO=board.GP16)
-        bus = fourwire.FourWire(spi, command=board.GP22, chip_select=board.GP20, reset=board.GP26)
-        disp = ST7735R(bus, width=160, height=128, rotation=270, bgr=True)
+        disp = get_display()
         g = displayio.Group()
         pal = displayio.Palette(1)
-        pal[0] = 0x0C0500
-        bmp = displayio.Bitmap(160, 128, 1)
+        pal[0] = C_BG
+        bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
         bmp.fill(0)
-        g.append(displayio.TileGrid(bitmap=bmp, pixel_shader=pal))
-        lb = label.Label(terminalio.FONT, text="!! BOOT FEHLER !!", color=0xFFB000)
-        lb.x = 2
-        lb.y = 12
-        g.append(lb)
-        for i, line in enumerate(str(msg).split("\n")[:10]):
-            l2 = label.Label(terminalio.FONT, text=line[:26], color=0xFF8020)
-            l2.x = 2
-            l2.y = 28 + i * 10
-            g.append(l2)
+        g.append(make_tilegrid(bmp, pal))
+        g.append(make_label("!! FEHLER !!", 2, 12, C_ACCENT, scale=2))
+        for i, line in enumerate(str(msg).split("\n")[:9]):
+            g.append(make_label(line[:26], 2, 34 + i * 10, C_BAD))
         disp.root_group = g
         for _ in range(5):
             disp.refresh()
@@ -56,40 +180,24 @@ def fatal_screen(msg):
         print("fatal_screen Fehler:", repr(e))
 
 
-try:
-    import displayio
-
-    from picoware.applications import desktop
-    from picoware.system import audio as audio_mod
-    from picoware.system import storage as storage_mod
-    from picoware.system.colors import C_ACCENT, C_BG, C_ON, C_PANEL
-    from picoware.system.display import HEIGHT, WIDTH, SprigDisplay, make_label, make_scanlines, make_tilegrid
-    from picoware.system.input import Input, init_buttons, init_leds
-    from picoware.system.view import View
-    from picoware.system.view_manager import ViewManager
-
-    _imports_ok = True
-except Exception as e:
-    traceback.print_exc()
-    _imports_ok = False
-    fatal_screen("IMPORT FEHLER:\n%s\nALLE DATEIEN\nkopieren!" % repr(e))
-
-screen = SprigDisplay() if _imports_ok else None
+display = None
 boot_label = None
 boot_bar = None
-boot_root = None
 buttons = {}
 led_r = None
 led_l = None
-inp = None
+synth = None
+mixer = None
+audio = None
+settings = {"waveform": 0, "octave": 4, "volume": 0.8}
+app_mods = {}
 
 
 def boot_msg(msg):
     print("BOOT:", msg)
     if boot_label is not None:
         boot_label.text = ("BOOT " + msg)[:24]
-    if screen is not None:
-        screen.refresh()
+    screen_refresh(display)
 
 
 def draw_progress(done, total):
@@ -101,53 +209,525 @@ def draw_progress(done, total):
         v = 1 if x < filled else 0
         for y in range(4):
             boot_bar[x, y] = v
-    if screen is not None:
-        screen.refresh()
+    screen_refresh(display)
 
 
 def init_display():
-    global boot_label, boot_bar, boot_root
-    screen.init()
-    boot_root = displayio.Group()
-    screen.raw.root_group = boot_root
+    global display, boot_label, boot_bar
+    import displayio
+
+    display = get_display()
+    g = displayio.Group()
+    display.root_group = g
+    try:
+        display.auto_refresh = True
+    except Exception:
+        pass
     pal = displayio.Palette(1)
     pal[0] = C_BG
     bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
     bmp.fill(0)
-    boot_root.append(make_tilegrid(bmp, pal))
-    boot_root.append(make_label("//SPRIGWARE", 2, 9, C_ACCENT, scale=2))
+    g.append(make_tilegrid(bmp, pal))
+    g.append(make_label("//SPRIGWARE", 2, 9, C_ACCENT, scale=2))
     boot_label = make_label("BOOT...", 2, 44, C_ON)
-    boot_root.append(boot_label)
+    g.append(boot_label)
     bar_pal = displayio.Palette(2)
     bar_pal[0] = C_PANEL
     bar_pal[1] = C_ACCENT
     boot_bar = displayio.Bitmap(WIDTH - 20, 4, 2)
     boot_bar.fill(0)
-    boot_root.append(make_tilegrid(boot_bar, bar_pal, x=10, y=112))
-    _sc = make_scanlines()
-    if _sc is not None:
-        boot_root.append(_sc)
-    screen.refresh()
+    g.append(make_tilegrid(boot_bar, bar_pal, x=10, y=112))
+    sc = make_scanlines()
+    if sc is not None:
+        g.append(sc)
+    screen_refresh(display)
 
 
 def load_settings():
-    storage_mod.load_settings()
+    try:
+        import json
+
+        with open("settings.json") as f:
+            settings.update(json.load(f))
+    except Exception:
+        pass
+
+
+def save_settings():
+    try:
+        import json
+
+        with open("settings.json", "w") as f:
+            json.dump(settings, f)
+    except Exception:
+        pass
 
 
 def init_inputs():
-    global buttons, led_r, led_l, inp
-    buttons = init_buttons()
-    led_r, led_l = init_leds()
-    inp = Input(buttons)
+    global led_r, led_l
+    import pwmio
+
+    led_r = pwmio.PWMOut(PIN_LED_R, frequency=1000, duty_cycle=0)
+    led_l = pwmio.PWMOut(PIN_LED_L, frequency=1000, duty_cycle=0)
+    for name, pin in BUTTON_PINS.items():
+        d = digitalio.DigitalInOut(pin)
+        d.direction = digitalio.Direction.INPUT
+        d.pull = digitalio.Pull.UP
+        buttons[name] = d
 
 
 def init_audio():
-    audio_mod.init_audio(storage_mod.settings)
-    storage_mod.set_spi(screen.spi)
+    global synth, mixer
+    import audiomixer
+    import synthio
+
+    synth_cls = getattr(synthio, "Synthesizer", None) or getattr(synthio, "Synth", None)
+    if synth_cls is None:
+        raise AttributeError("synthio ohne Synthesizer")
+    synth = synth_cls(sample_rate=22050, channel_count=1)
+    mixer = audiomixer.Mixer(sample_rate=22050, channel_count=1, buffer_size=8192)
+    mixer.voice[0].play(synth)
+    vol = float(settings.get("volume", 0.8))
+    mixer.voice[0].level = vol
+    mixer.voice[1].level = vol
+
+
+def audio_start():
+    global audio, audio_playing
+    if audio_playing or mixer is None:
+        return
+    try:
+        if audio is None:
+            import audiobusio
+
+            audio = audiobusio.I2SOut(bit_clock=PIN_I2S_BCK, word_select=PIN_I2S_WS, data=PIN_I2S_DATA)
+        audio.play(mixer)
+        audio_playing = True
+    except Exception:
+        traceback.print_exc()
+
+
+def audio_stop():
+    global audio_playing
+    if not audio_playing or audio is None:
+        return
+    try:
+        audio.pause()
+    except Exception:
+        pass
+    audio_playing = False
+
+
+def list_apps():
+    out = []
+    try:
+        for f in os.listdir(APP_DIR):
+            if f.endswith(".py") and not f.startswith("_"):
+                out.append(f[:-3])
+    except Exception as e:
+        print("apps-list Fehler:", e)
+    return sorted(out)
+
+
+def load_app(name):
+    if name in app_mods:
+        return app_mods[name]
+    pkg = __import__("apps." + name)
+    mod = getattr(pkg, name)
+    app_mods[name] = mod
+    return mod
+
+
+def app_info(name):
+    try:
+        mod = load_app(name)
+        return getattr(mod, "TITLE", name), getattr(mod, "DESC", "")
+    except Exception:
+        traceback.print_exc()
+        return name, "(ladefehler)"
+
+
+def ease_out(p):
+    p = max(0.0, min(1.0, p))
+    return 1.0 - (1.0 - p) ** 3
+
+
+class Pad:
+    def __init__(self, btns):
+        self.buttons = btns
+        self.prev = {n for n, d in btns.items() if not d.value}
+        self.last = {}
+        self.l_down = -1.0
+
+    def poll(self):
+        now = {n for n, d in self.buttons.items() if not d.value}
+        t = time.monotonic()
+        edges = set()
+        for n in now - self.prev:
+            if t - self.last.get(n, -1) > 0.04:
+                edges.add(n)
+                self.last[n] = t
+        if "L" in edges:
+            self.l_down = t
+        exit_req = False
+        if "L" not in now and self.l_down >= 0.0:
+            if t - self.l_down >= 1.0:
+                exit_req = True
+            self.l_down = -1.0
+        self.prev = now
+        return now, edges, t, exit_req
+
+
+ICONS = {
+    "synth": ["................", "..############..", "..#.#..#..#.#.#.", "..#.#..#..#.#.#.", "..#.#..#..#.#.#.", "..#............#", "..#............#", "..#............#", "..#............#", "..#............#", "..#............#", "..#............#", "..############..", "................", "................", "................"],
+    "snake": ["................", ".....######.....", "....#......#....", "....#......#....", "....#..#####....", "....#.#.........", "....#.#.####....", "....#.#.#..#....", "....#...#..#....", "....#####..#....", "...........#....", "..##########....", "..#.............", "..#.............", "..##############", "................"],
+    "pong": ["#..............#", "#..............#", "#..............#", "#......##......#", "#..............#", "#..............#", "#..............#", "#..............#", "#..............#", "#..............#", "#......##......#", "#..............#", "#..............#", "#..............#", "#..............#", "................"],
+    "dice": ["................", "..############..", "..#..........#..", "..#..#....#..#..", "..#..........#..", "..#....##....#..", "..#..........#..", "..#..#....#..#..", "..#..........#..", "..############..", "................", "................", "................", "................", "................", "................"],
+    "leds": [".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", ".###........###.", "................"],
+    "clock": ["....########....", "...#........#...", "..#..........#..", "..#....#.....#..", "..#...#......#..", ".#....#......#..", ".#....#..#...#..", "#............#..", "#............#..", ".#...........#..", ".#...........#..", "..#..........#..", "..#..........#..", "...#........#...", "....########....", "................"],
+    "selftest": ["................", "..############..", "..#..........#..", "..#.........##..", "..#..#.....#.#..", "..#...#...#..#..", "..#....#.#...#..", "..#.....##...#..", "..#..........#..", "..#..........#..", "..############..", "................", "................", "................", "................", "................"],
+    "settings": ["................", "...######.#.....", "................", "..#...######....", "................", "...######..#....", "................", "................", "................", "................", "................", "................", "................", "................", "................", "................"],
+}
+
+MINI = 20
+MINI_GAP = 24
+BIG = 48
+
+
+def draw_icon(bmp, name, scale=1, ox=0, oy=0):
+    rows = ICONS.get(name)
+    if rows is None:
+        return False
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                for dy in range(scale):
+                    for dx in range(scale):
+                        bmp[ox + x * scale + dx, oy + y * scale + dy] = 1
+    return True
+
+
+def sweep(group, color=C_ACCENT, h=10, step=18, delay=0.012):
+    import displayio
+
+    pal = displayio.Palette(1)
+    pal[0] = color
+    bmp = displayio.Bitmap(WIDTH, h, 1)
+    bmp.fill(0)
+    bar = make_tilegrid(bmp, pal)
+    group.append(bar)
+    y = -h
+    while y < HEIGHT:
+        bar.y = y
+        screen_refresh(display)
+        y += step
+        time.sleep(delay)
+    try:
+        group.remove(bar)
+    except Exception:
+        pass
+    screen_refresh(display)
+
+
+S = {}
+_splashed = False
+
+
+def splash():
+    global _splashed
+    if _splashed or display is None:
+        return
+    _splashed = True
+    if any(not d.value for d in buttons.values()):
+        return
+    import displayio
+
+    letters = []
+    g = displayio.Group()
+    pal = displayio.Palette(1)
+    pal[0] = C_BG
+    bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
+    bmp.fill(0)
+    g.append(make_tilegrid(bmp, pal))
+    cw = 13
+    total = 9 * cw
+    start_x = (WIDTH - total) // 2
+    target_y = HEIGHT // 2 - 6
+    for i, ch in enumerate("SPRIGWARE"):
+        lb = make_label(ch, start_x + i * cw, -20, C_ACCENT if i % 2 == 0 else C_TEXT, scale=2)
+        g.append(lb)
+        letters.append({"lb": lb, "ty": target_y, "cy": -20 - i * 8, "delay": i * 0.05})
+    sc = make_scanlines()
+    if sc is not None:
+        g.append(sc)
+    display.root_group = g
+    t0 = time.monotonic()
+    while True:
+        t = time.monotonic()
+        if any(not d.value for d in buttons.values()):
+            break
+        done = True
+        for L in letters:
+            if t - t0 < L["delay"]:
+                done = False
+                continue
+            if L["cy"] < L["ty"]:
+                diff = L["ty"] - L["cy"]
+                L["cy"] += max(1, diff // 4)
+                if L["cy"] > L["ty"]:
+                    L["cy"] = L["ty"]
+                done = False
+            L["lb"].y = int(L["cy"])
+        screen_refresh(display)
+        if done or t - t0 > 1.6:
+            break
+        time.sleep(0.02)
+    if not any(not d.value for d in buttons.values()):
+        upal = displayio.Palette(1)
+        upal[0] = C_ACCENT
+        ubmp = displayio.Bitmap(2, 3, 1)
+        ubmp.fill(0)
+        ubar = make_tilegrid(ubmp, upal, x=start_x, y=target_y + 18)
+        g.append(ubar)
+        w = 2
+        while w < total:
+            ubmp = displayio.Bitmap(w, 3, 1)
+            ubmp.fill(0)
+            try:
+                g.remove(ubar)
+            except Exception:
+                pass
+            ubar = make_tilegrid(ubmp, upal, x=start_x, y=target_y + 18)
+            g.append(ubar)
+            w += 8
+            screen_refresh(display)
+            time.sleep(0.015)
+        time.sleep(0.3)
+        screen_refresh(display)
+
+
+def wait_release(timeout=1.5):
+    t0 = time.monotonic()
+    while any(not d.value for d in buttons.values()):
+        if time.monotonic() - t0 > timeout:
+            break
+        screen_refresh(display)
+        time.sleep(0.02)
+
+
+def build_carousel(names, sel):
+    import displayio
+
+    g = displayio.Group()
+    pal = displayio.Palette(1)
+    pal[0] = C_BG
+    bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
+    bmp.fill(0)
+    g.append(make_tilegrid(bmp, pal))
+    hp = displayio.Palette(1)
+    hp[0] = C_PANEL
+    hb = displayio.Bitmap(WIDTH, 16, 1)
+    hb.fill(0)
+    g.append(make_tilegrid(hb, hp, x=0, y=0))
+    ap = displayio.Palette(1)
+    ap[0] = C_ACCENT
+    ab = displayio.Bitmap(10, 2, 1)
+    ab.fill(0)
+    acc = make_tilegrid(ab, ap, x=2, y=16)
+    g.append(acc)
+    g.append(make_label("//SPRIGWARE", 2, 11, C_ACCENT))
+    clock = make_label("00:00", 96, 11, C_TEXT)
+    g.append(clock)
+    fps = make_label("", 126, 11, C_DIM)
+    g.append(fps)
+    hb2 = make_label("_", 152, 11, C_ON)
+    g.append(hb2)
+    fp = displayio.Palette(2)
+    fp[0] = C_BG
+    fp[1] = C_ACCENT
+    try:
+        fp.transparent_index = 0
+    except Exception:
+        pass
+    fb = displayio.Bitmap(BIG + 4, BIG + 4, 2)
+    fb.fill(0)
+    for x in range(BIG + 4):
+        fb[x, 0] = 1
+        fb[x, 1] = 1
+        fb[x, BIG + 2] = 1
+        fb[x, BIG + 3] = 1
+    for y in range(BIG + 4):
+        fb[0, y] = 1
+        fb[1, y] = 1
+        fb[BIG + 2, y] = 1
+        fb[BIG + 3, y] = 1
+    frame = make_tilegrid(fb, fp, x=(WIDTH - BIG) // 2 - 2, y=20)
+    g.append(frame)
+    big_pal = displayio.Palette(2)
+    big_pal[0] = C_PANEL
+    big_pal[1] = C_ACCENT
+    big_bmp = displayio.Bitmap(BIG, BIG, 2)
+    big_bmp.fill(0)
+    big = make_tilegrid(big_bmp, big_pal, x=(WIDTH - BIG) // 2, y=22)
+    g.append(big)
+    name_lb = make_label("", 20, 76, C_ACCENT, scale=2)
+    g.append(name_lb)
+    desc = make_label("", 2, 92, C_DIM)
+    g.append(desc)
+    g.append(make_label("A/D blaettern  I start  K Liste", 8, HEIGHT - 7, C_DIM))
+    minis = []
+    for i, name in enumerate(names):
+        mp = displayio.Palette(2)
+        mp[0] = C_PANEL
+        mp[1] = C_DIM
+        mb = displayio.Bitmap(MINI, MINI, 2)
+        mb.fill(0)
+        draw_icon(mb, name, scale=1, ox=2, oy=2)
+        tg = make_tilegrid(mb, mp, x=70 + i * MINI_GAP, y=102)
+        g.append(tg)
+        minis.append(tg)
+    sc = make_scanlines()
+    if sc is not None:
+        g.append(sc)
+    S.clear()
+    S.update({
+        "group": g, "names": names, "sel": sel, "sel_float": float(sel), "big_idx": -1,
+        "minis": minis, "big_tg": big, "big_pal": big_pal, "name_lb": name_lb, "desc": desc,
+        "acc": acc, "fps": fps, "hb": hb2, "clock": clock, "mode": "carousel",
+        "list_rows": None, "list_bar": None, "list_sel": 0, "t0": time.monotonic(), "anim": None,
+    })
+    paint(sel)
+    display.root_group = g
+    screen_refresh(display)
+
+
+def paint(sel_float):
+    names = S["names"]
+    n = len(names)
+    if not n:
+        return
+    sel = int(round(sel_float)) % n
+    for i, tg in enumerate(S["minis"]):
+        off = abs(i - sel_float)
+        on = off < 0.5
+        tg.pixel_shader[0] = C_SEL if on else C_PANEL
+        tg.pixel_shader[1] = C_ACCENT if on else C_DIM
+        tg.x = 70 + (i - sel_float) * MINI_GAP
+        tg.y = 102
+    if S["big_idx"] != sel:
+        S["big_idx"] = sel
+        import displayio
+
+        name = names[sel]
+        bmp = displayio.Bitmap(BIG, BIG, 2)
+        bmp.fill(0)
+        draw_icon(bmp, name, scale=3)
+        g = S["group"]
+        try:
+            g.remove(S["big_tg"])
+        except Exception:
+            pass
+        tg = make_tilegrid(bmp, S["big_pal"], x=(WIDTH - BIG) // 2, y=22)
+        g.append(tg)
+        S["big_tg"] = tg
+    title, d = app_info(names[sel])
+    S["name_lb"].text = title[:12].upper()
+    S["name_lb"].x = max(2, (WIDTH - 12 * len(S["name_lb"].text)) // 2)
+    S["desc"].text = ("%d Apps FLASH | %s" % (n, d))[:30]
+
+
+def build_list(names, sel):
+    import displayio
+
+    g = displayio.Group()
+    pal = displayio.Palette(1)
+    pal[0] = C_BG
+    bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
+    bmp.fill(0)
+    g.append(make_tilegrid(bmp, pal))
+    hp = displayio.Palette(1)
+    hp[0] = C_PANEL
+    hb = displayio.Bitmap(WIDTH, 16, 1)
+    hb.fill(0)
+    g.append(make_tilegrid(hb, hp, x=0, y=0))
+    g.append(make_label("// APPS", 2, 11, C_ACCENT))
+    bp = displayio.Palette(1)
+    bp[0] = C_SEL
+    bb = displayio.Bitmap(WIDTH - 4, 14, 1)
+    bb.fill(0)
+    bar = make_tilegrid(bb, bp, x=2, y=22)
+    g.append(bar)
+    rows = []
+    for i in range(6):
+        lb = make_label("", 6, 32 + i * 14, C_TEXT)
+        rows.append(lb)
+        g.append(lb)
+    sc = make_scanlines()
+    if sc is not None:
+        g.append(sc)
+    S["mode"] = "list"
+    S["group"] = g
+    S["list_rows"] = rows
+    S["list_bar"] = bar
+    S["list_sel"] = sel % max(1, len(names))
+    paint_list()
+    display.root_group = g
+    screen_refresh(display)
+
+
+def paint_list():
+    names = S["names"]
+    rows = S["list_rows"]
+    sel = S["list_sel"]
+    for i, lb in enumerate(rows):
+        if i < len(names):
+            on = i == sel
+            t, d = app_info(names[i])
+            lb.text = ("> " if on else "  ") + ("%s" % t)[:24]
+            lb.color = C_ACCENT if on else C_TEXT
+        else:
+            lb.text = ""
+    S["list_bar"].y = 22 + sel * 14
+
+
+def show_error(msg):
+    if display is None:
+        return
+    try:
+        import displayio
+
+        g = displayio.Group()
+        pal = displayio.Palette(1)
+        pal[0] = 0x2A0500
+        bmp = displayio.Bitmap(WIDTH, 20, 1)
+        bmp.fill(0)
+        g.append(make_tilegrid(bmp, pal, x=0, y=50))
+        g.append(make_label(msg[:24], 4, 63, C_BAD))
+        display.root_group = g
+        screen_refresh(display)
+    except Exception:
+        pass
+
+
+def launch_fx():
+    pal = S["big_pal"]
+    old0 = pal[0]
+    pal[0] = C_ACCENT
+    try:
+        pal[1] = C_BG
+    except Exception:
+        pass
+    screen_refresh(display)
+    time.sleep(0.08)
+    pal[0] = old0
+    try:
+        pal[1] = C_ACCENT
+    except Exception:
+        pass
+    sweep(S["group"])
 
 
 def boot():
-    global boot_root
     steps = (init_display, load_settings, init_inputs, init_audio)
     total = len(steps)
     for i, step in enumerate(steps):
@@ -160,35 +740,162 @@ def boot():
             traceback.print_exc()
             boot_msg(step.__name__ + " FEHLER")
     draw_progress(total, total)
-    if screen.raw is not None:
+    if display is not None:
         for _ in range(3):
-            screen.refresh()
+            screen_refresh(display)
             time.sleep(0.05)
-    boot_root = None
     gc.collect()
     boot_msg("READY")
-    print("boot fertig, display ok:", screen.raw is not None)
+    print("boot fertig, display:", display is not None)
 
 
-if not _imports_ok:
+ctx = {}
+
+
+def menu_loop():
+    names = list_apps()
+    if not names:
+        show_error("keine apps/ gefunden")
+    sel = 0
+    pad = Pad(buttons)
+    splash()
+    wait_release()
+    first = True
+    build_carousel(names, sel)
+    while True:
+        try:
+            now, edges, t, exit_req = pad.poll()
+            n = len(names)
+            if n and S["mode"] == "carousel":
+                if "A" in edges or "W" in edges:
+                    sel = (sel - 1) % n
+                    S["anim"] = {"from": S["sel_float"], "to": sel, "t0": t}
+                elif "D" in edges or "S" in edges:
+                    sel = (sel + 1) % n
+                    S["anim"] = {"from": S["sel_float"], "to": sel, "t0": t}
+                S["sel"] = sel
+                if "I" in edges:
+                    if led_r is not None:
+                        led_r.duty_cycle = 65535
+                    launch_fx()
+                    name = names[int(round(S["sel_float"])) % n]
+                    print("starte App:", name)
+                    try:
+                        load_app(name).run(ctx)
+                    except Exception:
+                        traceback.print_exc()
+                        show_error("APP-FEHLER s. REPL")
+                        t0 = time.monotonic()
+                        while time.monotonic() - t0 < 1.5:
+                            screen_refresh(display)
+                            time.sleep(0.05)
+                    audio_stop()
+                    gc.collect()
+                    if led_r is not None:
+                        led_r.duty_cycle = 1200
+                    build_carousel(names, sel)
+                    if not first:
+                        sweep(S["group"], color=C_SEL, h=8, step=22, delay=0.01)
+                    first = False
+                    pad = Pad(buttons)
+                    wait_release(0.5)
+                    continue
+                if "K" in edges:
+                    build_list(names, sel)
+                    continue
+            elif n and S["mode"] == "list":
+                if "W" in edges or "A" in edges:
+                    S["list_sel"] = (S["list_sel"] - 1) % n
+                    paint_list()
+                if "S" in edges or "D" in edges:
+                    S["list_sel"] = (S["list_sel"] + 1) % n
+                    paint_list()
+                sel = S["list_sel"]
+                if "I" in edges:
+                    if led_r is not None:
+                        led_r.duty_cycle = 65535
+                    sweep(S["group"])
+                    name = names[S["list_sel"] % n]
+                    print("starte App:", name)
+                    try:
+                        load_app(name).run(ctx)
+                    except Exception:
+                        traceback.print_exc()
+                        show_error("APP-FEHLER s. REPL")
+                        t0 = time.monotonic()
+                        while time.monotonic() - t0 < 1.5:
+                            screen_refresh(display)
+                            time.sleep(0.05)
+                    audio_stop()
+                    gc.collect()
+                    if led_r is not None:
+                        led_r.duty_cycle = 1200
+                    build_carousel(names, sel)
+                    sweep(S["group"], color=C_SEL, h=8, step=22, delay=0.01)
+                    pad = Pad(buttons)
+                    wait_release(0.5)
+                    continue
+                if "K" in edges:
+                    build_carousel(names, sel)
+                    continue
+            anim = S.get("anim")
+            if anim is not None:
+                p = (t - anim["t0"]) / 0.15
+                if p >= 1.0:
+                    S["sel_float"] = float(anim["to"])
+                    S.pop("anim", None)
+                else:
+                    S["sel_float"] = anim["from"] + (anim["to"] - anim["from"]) * ease_out(p)
+            if S["mode"] == "carousel":
+                paint(S["sel_float"])
+            acc = S.get("acc")
+            if acc is not None:
+                acc.x = 2 + int((t * 60) % (WIDTH - 12))
+            clk = S.get("clock")
+            if clk is not None:
+                up = t - S["t0"]
+                clk.text = "%02d:%02d" % (int(up // 60) % 100, int(up) % 60)
+            if led_l is not None:
+                led_l.duty_cycle = 3000
+            S["frames"] = S.get("frames", 0) + 1
+            fps_t0 = S.get("fps_t0")
+            if fps_t0 is None or t - fps_t0 >= 1.0:
+                if S.get("fps") is not None and fps_t0 is not None:
+                    S["fps"].text = "%d" % int(S["frames"] / max(0.001, t - fps_t0))
+                S["frames"] = 0
+                S["fps_t0"] = t
+            hb = S.get("hb")
+            last_hb = S.get("last_hb", 0.0)
+            if hb is not None and t - last_hb > 0.5:
+                hb.text = "_" if int(t * 2) % 2 == 0 else " "
+                S["last_hb"] = t
+            screen_refresh(display)
+        except Exception as e:
+            print("menu error:", repr(e))
+        time.sleep(0.002)
+
+
+try:
+    boot()
+    ctx = {
+        "display": display,
+        "buttons": buttons,
+        "led_r": led_r,
+        "led_l": led_l,
+        "audio": audio,
+        "synth": synth,
+        "mixer": mixer,
+        "settings": settings,
+        "save_settings": save_settings,
+        "songs_dir": SONGS_DIR,
+        "width": WIDTH,
+        "height": HEIGHT,
+        "audio_start": audio_start,
+        "audio_stop": audio_stop,
+    }
+    menu_loop()
+except Exception as e:
+    traceback.print_exc()
+    fatal_screen("FEHLER:\n%s" % repr(e))
     while True:
         time.sleep(1)
-else:
-    try:
-        boot()
-
-        vm = ViewManager(screen, buttons, led_r, led_l, inp)
-        vm.add(View("desktop_view", desktop.run, desktop.start, desktop.stop))
-        vm.switch_to("desktop_view")
-
-        while True:
-            try:
-                vm.run()
-            except Exception as e:
-                print("loop error:", repr(e))
-                time.sleep(0.05)
-    except Exception as e:
-        traceback.print_exc()
-        fatal_screen("FEHLER:\n%s" % repr(e))
-        while True:
-            time.sleep(1)

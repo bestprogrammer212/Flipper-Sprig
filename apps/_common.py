@@ -2,59 +2,117 @@ import array
 import math
 import os
 import random
-
-from picoware.system import audio as audio_mod
-from picoware.system.colors import (
-    C_ACCENT,
-    C_BAD,
-    C_BG,
-    C_DIM,
-    C_KEY_B,
-    C_KEY_B_HIT,
-    C_KEY_W,
-    C_KEY_W_HIT,
-    C_OFF,
-    C_ON,
-    C_PANEL,
-    C_SEL,
-    C_TEXT,
-    C_WARN,
-    C_WAVE,
-)
-from picoware.system.display import HEIGHT, WIDTH, make_label, make_scanlines, make_tilegrid, screen_refresh
-from picoware.system.input import Pad
-from picoware.system.vector import ease_out
+import time
 
 import displayio
 import synthio
+import terminalio
+from adafruit_display_text import label
+
+WIDTH = 160
+HEIGHT = 128
+
+C_BG = 0x0C0500
+C_PANEL = 0x1E0F00
+C_TEXT = 0xFFB000
+C_DIM = 0x8A5A00
+C_ACCENT = 0xFFD060
+C_WAVE = 0xFFB000
+C_KEY_W = 0xFFC860
+C_KEY_W_HIT = 0xFFFFFF
+C_KEY_B = 0x241000
+C_KEY_B_HIT = 0xFF3020
+C_ON = 0xFFC040
+C_OFF = 0x4A3000
+C_SEL = 0x5A3800
+C_WARN = 0xFF8020
+C_BAD = 0xFF3020
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 SCALE = [0, 1, 2, 3, 4, 5, 6]
 WHITE_NAMES = "CDEFGAB"
 
 
-def ctx_of(vm):
-    return {
-        "display": vm.display,
-        "buttons": vm.buttons,
-        "led_r": vm.led_r,
-        "led_l": vm.led_l,
-        "audio": audio_mod.audio,
-        "synth": vm.synth,
-        "mixer": vm.mixer,
-        "settings": vm.settings,
-        "save_settings": vm.save_settings,
-        "songs_dir": vm.songs_dir,
-        "ensure_sd": vm.ensure_sd,
-        "width": vm.width,
-        "height": vm.height,
-        "audio_start": vm.audio_start,
-        "audio_stop": vm.audio_stop,
-    }
-
-
 def mtof(m):
     return 440.0 * 2.0 ** ((m - 69) / 12.0)
+
+
+def ease_out(p):
+    p = max(0.0, min(1.0, p))
+    return 1.0 - (1.0 - p) ** 3
+
+
+def screen_refresh(display):
+    if display is None:
+        return
+    try:
+        display.refresh()
+    except Exception:
+        pass
+
+
+def make_tilegrid(bitmap, pal, x=0, y=0):
+    try:
+        return displayio.TileGrid(bitmap, pal, x=x, y=y)
+    except TypeError:
+        pass
+    try:
+        return displayio.TileGrid(bitmap, pixel_shader=pal, x=x, y=y)
+    except TypeError:
+        pass
+    return displayio.TileGrid(bitmap=bitmap, pixel_shader=pal, x=x, y=y)
+
+
+def make_label(text, x, y, color=C_TEXT, scale=1):
+    try:
+        lb = label.Label(terminalio.FONT, text=text, color=color, scale=scale)
+    except TypeError:
+        lb = label.Label(terminalio.FONT, text=text, color=color)
+    lb.x = x
+    lb.y = y
+    return lb
+
+
+def make_scanlines():
+    try:
+        pal = displayio.Palette(2)
+        pal[0] = 0x000000
+        pal[1] = 0x000000
+        pal.transparent_index = 0
+        bmp = displayio.Bitmap(WIDTH, HEIGHT, 2)
+        bmp.fill(0)
+        for y in range(0, HEIGHT, 2):
+            for x in range(WIDTH):
+                bmp[x, y] = 1
+        return make_tilegrid(bmp, pal)
+    except Exception:
+        return None
+
+
+class Pad:
+    def __init__(self, buttons):
+        self.buttons = buttons
+        self.prev = {n for n, d in buttons.items() if not d.value}
+        self.last = {}
+        self.l_down = -1.0
+
+    def poll(self):
+        now = {n for n, d in self.buttons.items() if not d.value}
+        t = time.monotonic()
+        edges = set()
+        for n in now - self.prev:
+            if t - self.last.get(n, -1) > 0.04:
+                edges.add(n)
+                self.last[n] = t
+        if "L" in edges:
+            self.l_down = t
+        exit_req = False
+        if "L" not in now and self.l_down >= 0.0:
+            if t - self.l_down >= 1.0:
+                exit_req = True
+            self.l_down = -1.0
+        self.prev = now
+        return now, edges, t, exit_req
 
 
 def make_waveform(kind):
@@ -119,7 +177,7 @@ def make_screen(display, depth=4):
         pal[6] = C_ON
     bmp.fill(0)
     g.append(make_tilegrid(bmp, pal))
-    _sc = make_scanlines()
-    if _sc is not None:
-        g.append(_sc)
+    sc = make_scanlines()
+    if sc is not None:
+        g.append(sc)
     return g, bmp, pal
