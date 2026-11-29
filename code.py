@@ -143,7 +143,7 @@ def raw_solid(color565, ms=250):
         dc.value = True
         px = bytes([color565 >> 8, color565 & 0xFF])
         chunk = px * 512
-        for _ in range((132 * 162 * 2) // 1024):
+        for _ in range(-(-(132 * 162 * 2) // 1024)):
             spi.write(chunk)
         cs.value = True
         spi.unlock()
@@ -167,8 +167,13 @@ def raw_solid(color565, ms=250):
 def get_display():
     d = getattr(board, "DISPLAY", None)
     if d is not None:
+        print("display: board.DISPLAY (offizieller Sprig-UF2)")
         try:
             d.brightness = 1.0
+        except Exception:
+            pass
+        try:
+            d.auto_refresh = True
         except Exception:
             pass
         return d
@@ -183,16 +188,28 @@ def get_display():
 
     displayio.release_displays()
     backlight_on()
+    # SPI0 direkt, exakt wie offizielles board.c: SCK GP18, MOSI GP19, MISO GP16, 30 MHz
+    spi = busio.SPI(PIN_SCK, MOSI=PIN_MOSI, MISO=PIN_MISO)
     try:
-        spi = board.SPI()
+        spi.configure(baudrate=30000000, polarity=0, phase=0)
     except Exception:
-        spi = busio.SPI(PIN_SCK, MOSI=PIN_MOSI, MISO=PIN_MISO)
+        pass
     bus = fourwire.FourWire(spi, command=PIN_TFT_DC, chip_select=PIN_TFT_CS, reset=PIN_TFT_RST)
-    d = ST7735R(bus, width=WIDTH, height=HEIGHT, rotation=270, bgr=True)
+    # exakt wie offizielles board.c: 160x128, colstart=0, rowstart=0, rotation=270, bgr
+    try:
+        d = ST7735R(bus, width=WIDTH, height=HEIGHT, rotation=270, bgr=True,
+                    colstart=0, rowstart=0, auto_refresh=True)
+    except TypeError:
+        d = ST7735R(bus, width=WIDTH, height=HEIGHT, rotation=270, bgr=True)
     try:
         d.brightness = 1.0
     except Exception:
         pass
+    try:
+        d.auto_refresh = True
+    except Exception:
+        pass
+    print("display: manueller ST7735R auf SPI0 initialisiert")
     return d
 
 
@@ -323,19 +340,29 @@ def init_display():
 
     display = get_display()
     g = displayio.Group()
-    display.root_group = g
-    try:
-        display.auto_refresh = True
-    except Exception:
-        pass
     pal = displayio.Palette(1)
     pal[0] = C_BG
     bmp = displayio.Bitmap(WIDTH, HEIGHT, 1)
     bmp.fill(0)
     g.append(make_tilegrid(bmp, pal))
-    g.append(make_label("//SPRIGWARE", 2, 9, C_ACCENT, scale=2))
-    boot_label = make_label("BOOT...", 2, 44, C_ON)
-    g.append(boot_label)
+    display.root_group = g          # erst Hintergrund setzen ...
+    try:
+        display.auto_refresh = True
+    except Exception:
+        pass
+    for _ in range(3):              # ... dann Refresh hart erzwingen
+        try:
+            display.refresh()
+        except Exception as e:
+            print("init_display refresh Fehler:", repr(e))
+        time.sleep(0.02)
+    try:
+        g.append(make_label("//SPRIGWARE", 2, 9, C_ACCENT, scale=2))
+        boot_label = make_label("BOOT...", 2, 44, C_ON)
+        g.append(boot_label)
+    except Exception as e:
+        print("init_display: Text-Label fehlgeschlagen (adafruit_display_text fehlt?):", repr(e))
+        boot_label = None
     bar_pal = displayio.Palette(2)
     bar_pal[0] = C_PANEL
     bar_pal[1] = C_ACCENT
@@ -1009,16 +1036,60 @@ def menu_loop():
         time.sleep(0.002)
 
 
+def _check_libs():
+    problems = []
+    for m in ("displayio", "fourwire", "terminalio", "adafruit_display_text"):
+        try:
+            __import__(m)
+        except Exception as e:
+            problems.append("%s (%r)" % (m, e))
+    try:
+        import adafruit_st7735r  # noqa: F401
+    except Exception:
+        try:
+            import adafruit_st7735  # noqa: F401
+        except Exception as e:
+            problems.append("adafruit_st7735r/st7735 (%r)" % (e,))
+    return problems
+
+
+def _red_screen_solid():
+    # rotes Vollbild als letztes Lebenszeichen - nie still schwarz stehen bleiben
+    d = getattr(board, "DISPLAY", None)
+    if d is not None:
+        try:
+            import displayio as _dio
+            _g = _dio.Group()
+            _pal = _dio.Palette(1)
+            _pal[0] = 0xF800
+            _bmp = _dio.Bitmap(WIDTH, HEIGHT, 1)
+            _bmp.fill(0)
+            _g.append(make_tilegrid(_bmp, _pal))
+            d.root_group = _g
+            for _ in range(5):
+                d.refresh()
+                time.sleep(0.05)
+            return
+        except Exception as e:
+            print("_red_screen_solid displayio Fehler:", repr(e))
+    raw_solid(0xF800, 20000)
+
+
 if getattr(board, "DISPLAY", None) is None:
-    raw_solid(0xFC00, 250)
+    raw_solid(0xFC00, 250)   # orange Blitz nur auf generic UF2 = SPI+Backlight OK
+
+_libs = _check_libs()
+if _libs:
+    print("FEHLENDE LIBS in /lib:", _libs)
+    print("-> circup install adafruit_st7735r adafruit_display_text")
+    _red_screen_solid()
+    while True:
+        time.sleep(1)
 
 try:
     boot()
     if display is None:
-        print("DISPLAY-INIT fehlgeschlagen - lib fehlt? -> circup install adafruit_st7735r adafruit_display_text")
-        raw_solid(0xF800, 20000)
-        while True:
-            time.sleep(1)
+        raise RuntimeError("DISPLAY-INIT fehlgeschlagen (siehe BOOT-Logs im REPL)")
     ctx = {
         "display": display,
         "buttons": buttons,
@@ -1043,6 +1114,6 @@ except Exception as e:
     except Exception:
         pass
     if display is None:
-        raw_solid(0xF800, 20000)
+        _red_screen_solid()
     while True:
         time.sleep(1)
