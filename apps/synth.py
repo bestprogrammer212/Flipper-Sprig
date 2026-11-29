@@ -30,12 +30,13 @@ from apps._common import (
     screen_refresh,
     wf_sample,
 )
+from apps._common import CHORD_INTERVALS, CHORD_NAMES
 
 LEFT_BUTTONS = ["W", "A", "S", "D"]   # left: C C# D D#
 RIGHT_BUTTONS = ["I", "J", "K"]       # I: +4 (E F F# G)  K: +8 (G# A A# H)  J: chords
 
 TITLE = "Synth"
-DESC = "WASD: C C# D D# | I:+4 E F F# G | K:+8 G# A A# H | J: chords, tap L=EDIT, hold L=exit"
+DESC = "WASD: C C# D D# | I:+4 | K:+8 (root A) | J+key: chord (type in Settings), tap L=EDIT, hold L=exit"
 SC_W, SC_H = 156, 30
 SC_X, SC_Y = 2, 38
 KEY_Y = 86
@@ -62,6 +63,8 @@ class App:
         self.octave = int(self.settings.get("octave", 4))
         self.volume = float(self.settings.get("volume", 0.8))
         self.chorus = bool(self.settings.get("chorus", 1))
+        self.chord_idx = int(self.settings.get("chord", 0)) % len(CHORD_INTERVALS)
+        self.chord_iv = CHORD_INTERVALS[self.chord_idx]
         self.g = displayio.Group()
         display.root_group = self.g
         bg_pal = displayio.Palette(1)
@@ -150,7 +153,7 @@ class App:
     def refresh_info(self):
         mode_txt = "PLAY" if self.mode_play else "EDIT"
         song_txt = (" " + self.song_name) if self.song_name else ""
-        self.info_label.text = ("%s OCT%d %s%s" % (WAVEFORMS[self.wf_idx][0], self.octave, mode_txt, song_txt))[:26]
+        self.info_label.text = ("%s OCT%d %s %s%s" % (WAVEFORMS[self.wf_idx][0], self.octave, mode_txt, CHORD_NAMES[self.chord_idx], song_txt))[:26]
 
     def refresh_status(self):
         src = "SD" if self.songs_dir.startswith("/sd") else "FLASH"
@@ -259,17 +262,17 @@ class App:
             want = {}
             left = [b for b in LEFT_BUTTONS if b in now_pressed]
             if left:
+                shift = 4 if "I" in now_pressed else (8 if "K" in now_pressed else 0)
                 if "J" in now_pressed:
-                    # J + linke Taste = Dur-Akkord auf dem Grundton (root, +4, +7)
+                    # J + Taste = Akkord auf dem Grundton (root + shift), Typ aus Settings
                     for i, b in enumerate(LEFT_BUTTONS):
                         if b in left:
-                            root = base + i
-                            for iv in (0, 4, 7):
+                            root = base + shift + i
+                            for iv in self.chord_iv:
                                 midi = root + iv
                                 if 0 <= midi < 128:
                                     want[midi] = b + "+J"
                 else:
-                    shift = 4 if "I" in now_pressed else (8 if "K" in now_pressed else 0)
                     for i, b in enumerate(LEFT_BUTTONS):
                         if b in left:
                             midi = base + shift + i
@@ -333,7 +336,12 @@ class App:
 
 
 def run(ctx):
-    a = App(ctx)
+    try:
+        a = App(ctx)
+    except Exception:
+        print_exc_safe()
+        print("app init failed")
+        return
     errs = 0
     while True:
         try:

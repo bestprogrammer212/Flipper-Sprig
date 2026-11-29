@@ -47,13 +47,21 @@ class App:
         display = ctx["display"]
         self.display = display
         self.pad = Pad(ctx["buttons"])
-        # eigener Screen: 8-bit Bitmap (20 KB) + volle 256-Farben-Palette
+        # eigener Screen: 8-bit Bitmap (20 KB) + 256 Farben; Fallback auf 16 Farben bei MemoryError
         self.g = displayio.Group()
         display.root_group = self.g
-        self.bmp = displayio.Bitmap(WIDTH, HEIGHT, 8)
-        self.pal = displayio.Palette(256)
-        for i in range(256):
-            self.pal[i] = hsv(i, 1.0, 1.0)
+        try:
+            self.bmp = displayio.Bitmap(WIDTH, HEIGHT, 8)
+            self.pal = displayio.Palette(256)
+            ncol = 256
+        except MemoryError:
+            print("rainbow: fallback to 16 colors")
+            self.bmp = displayio.Bitmap(WIDTH, HEIGHT, 4)
+            self.pal = displayio.Palette(16)
+            ncol = 16
+        for i in range(ncol):
+            self.pal[i] = hsv(i * 255 // max(1, ncol - 1), 1.0, 1.0)
+        self.mask = ncol - 1
         self.g.append(make_tilegrid(self.bmp, self.pal))
         self.g.append(make_label("RAINBOW", 2, 12, C_ACCENT))
         self.info = make_label("", 2, HEIGHT - 8, C_DIM)
@@ -66,7 +74,7 @@ class App:
         self.refresh_info()
 
     def refresh_info(self):
-        self.info.text = ("%s spd%d hue%d" % (PATTERNS[self.pattern], self.speed, self.hue))[:26]
+        self.info.text = ("%s spd%d hue%d %dc" % (PATTERNS[self.pattern], self.speed, self.hue, self.mask + 1))[:26]
 
     def draw(self):
         bmp = self.bmp
@@ -75,15 +83,15 @@ class App:
         p = self.pattern
         if p == 0:  # diagonale Regenbogen-Streifen
             for y in range(HEIGHT):
-                base = (y * 2 + t + hue) & 255
+                base = (y * 2 + t + hue) & self.mask
                 row = base
                 for x in range(WIDTH):
-                    bmp[x, y] = (row + x) & 255
+                    bmp[x, y] = (row + x) & self.mask
         elif p == 1:  # Plasma
             for y in range(0, HEIGHT, 2):
                 for x in range(0, WIDTH, 2):
                     v = int(128 + 100 * math.sin((x + t + hue) * 0.09) * math.cos((y - t) * 0.11))
-                    c = v & 255
+                    c = v & self.mask
                     bmp[x, y] = c
                     if x + 1 < WIDTH:
                         bmp[x + 1, y] = c
@@ -94,11 +102,12 @@ class App:
         elif p == 2:  # Wellen-Schachbrett
             for y in range(HEIGHT):
                 for x in range(WIDTH):
-                    bmp[x, y] = (((x // 8) + (y // 8) + (t // 4) + (hue // 16)) % 16) * 16
+                    v = ((x // 8) + (y // 8) + (t // 4) + (hue // 16)) % (self.mask + 1)
+                    bmp[x, y] = (v * (255 // self.mask)) & self.mask
         else:  # Noise
             for y in range(HEIGHT):
                 for x in range(WIDTH):
-                    bmp[x, y] = random.randrange(256)
+                    bmp[x, y] = random.randrange(self.mask + 1)
 
     def frame(self):
         now, edges, t, exit_req = self.pad.poll()
@@ -117,15 +126,15 @@ class App:
             self.speed = min(16, self.speed + 1)
             self.refresh_info()
         if "K" in edges:
-            self.hue = (self.hue + 32) & 255
+            self.hue = (self.hue + 32) & self.mask
             self.refresh_info()
         if "I" in edges:
             self.pattern = random.randrange(len(PATTERNS))
-            self.hue = random.randrange(256)
+            self.hue = random.randrange(self.mask + 1)
             self.refresh_info()
         if t - self.last_draw > 0.04:
             self.last_draw = t
-            self.t = (self.t + self.speed) & 255
+            self.t = (self.t + self.speed) & self.mask
             self.draw()
             screen_refresh(self.display)
         return False
@@ -135,7 +144,12 @@ class App:
 
 
 def run(ctx):
-    a = App(ctx)
+    try:
+        a = App(ctx)
+    except Exception:
+        print_exc_safe()
+        print("app init failed")
+        return
     errs = 0
     while True:
         try:

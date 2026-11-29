@@ -983,7 +983,9 @@ def menu_loop():
                     gc.collect()
                     try:
                         load_app(name).run(ctx)
-                    except Exception:
+                        print("app exited:", name)
+                    except Exception as e:
+                        print("app crashed:", name, repr(e))
                         print_exc_safe()
                         show_error("APP ERROR - see REPL")
                         t0 = time.monotonic()
@@ -1031,7 +1033,9 @@ def menu_loop():
                     gc.collect()
                     try:
                         load_app(name).run(ctx)
-                    except Exception:
+                        print("app exited:", name)
+                    except Exception as e:
+                        print("app crashed:", name, repr(e))
                         print_exc_safe()
                         show_error("APP ERROR - see REPL")
                         t0 = time.monotonic()

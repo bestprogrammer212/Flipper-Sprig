@@ -29,6 +29,8 @@ C_WARN = 0xFF5000
 C_BAD = 0xFF2020
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+CHORD_NAMES = ["Maj", "Min", "Dim", "Pwr"]
+CHORD_INTERVALS = [[0, 4, 7], [0, 3, 7], [0, 3, 6], [0, 7]]
 SCALE = [0, 1, 2, 3, 4, 5, 6]
 WHITE_NAMES = "CDEFGAB"
 

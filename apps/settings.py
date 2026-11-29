@@ -15,11 +15,12 @@ from apps._common import (
     make_screen,
     screen_refresh,
 )
+from apps._common import CHORD_NAMES
 
 TITLE = "Settings"
 DESC = "W/S row, A/D value, I save, hold L = exit"
 
-ROWS = ["Waveform", "Oktave", "Volume", "Scanlines", "Chorus"]
+ROWS = ["Waveform", "Oktave", "Volume", "Scanlines", "Chorus", "Chord"]
 
 
 class App:
@@ -37,13 +38,14 @@ class App:
         self.vol = float(self.settings.get("volume", 0.8))
         self.scan = bool(self.settings.get("scanlines", 1))
         self.chorus = bool(self.settings.get("chorus", 1))
+        self.chord = int(self.settings.get("chord", 0)) % len(CHORD_NAMES)
         self.sel = 0
         self.g, self.bmp, self.pal = make_screen(display, 4)
         self.g.append(make_label("SETTINGS", 2, 12, C_ACCENT))
         self.row_labels = []
         self.val_labels = []
         for i, name in enumerate(ROWS):
-            y = 30 + i * 18
+            y = 30 + i * 15
             rl = make_label(name, 4, y, C_TEXT)
             vl = make_label("", 100, y, C_ACCENT)
             self.row_labels.append(rl)
@@ -69,6 +71,7 @@ class App:
         self.val_labels[2].text = "%d%%" % int(self.vol * 100)
         self.val_labels[3].text = "on" if self.scan else "off"
         self.val_labels[4].text = "on" if self.chorus else "off"
+        self.val_labels[5].text = CHORD_NAMES[self.chord]
 
     def frame(self):
         now, edges, t, exit_req = self.pad.poll()
@@ -91,8 +94,10 @@ class App:
                 self.vol = max(0.0, min(1.0, round(self.vol + d * 0.05, 2)))
             elif self.sel == 3:
                 self.scan = not self.scan
-            else:
+            elif self.sel == 4:
                 self.chorus = not self.chorus
+            else:
+                self.chord = (self.chord + d) % len(CHORD_NAMES)
             changed = True
         if "I" in edges:
             self.settings["waveform"] = self.wf
@@ -100,6 +105,7 @@ class App:
             self.settings["volume"] = self.vol
             self.settings["scanlines"] = 1 if self.scan else 0
             self.settings["chorus"] = 1 if self.chorus else 0
+            self.settings["chord"] = self.chord
             self.save()
             try:
                 import apps._common as _ac
@@ -138,7 +144,12 @@ class App:
 
 
 def run(ctx):
-    a = App(ctx)
+    try:
+        a = App(ctx)
+    except Exception:
+        print_exc_safe()
+        print("app init failed")
+        return
     errs = 0
     while True:
         try:

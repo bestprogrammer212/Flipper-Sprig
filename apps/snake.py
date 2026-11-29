@@ -111,7 +111,12 @@ class App:
 
 
 def run(ctx):
-    a = App(ctx)
+    try:
+        a = App(ctx)
+    except Exception:
+        print_exc_safe()
+        print("app init failed")
+        return
     errs = 0
     while True:
         try:
