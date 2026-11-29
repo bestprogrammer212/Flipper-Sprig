@@ -2,7 +2,10 @@ import os
 
 from .display import PIN_SD_CS
 
-SD_ENABLED = True
+# SD aus: SD-Karte haengt an SPI0 (geteilt mit dem TFT) – ohne gesteckte Karte
+# blockiert der sdcardio-Probe den Bus und der Display-Refresh haengt (schwarzer Screen).
+# Zum Aktivieren: True setzen UND Karte stecken. Songs dann aus /sd/songs.
+SD_ENABLED = False
 
 settings = {"waveform": 0, "octave": 4, "volume": 0.8}
 SONGS_DIR = "songs"
@@ -40,6 +43,7 @@ def init_storage():
     if sd_done:
         return SONGS_DIR
     if not SD_ENABLED or spi is None:
+        sd_done = True
         return SONGS_DIR
     try:
         import sdcardio

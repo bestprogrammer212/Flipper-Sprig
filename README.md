@@ -32,7 +32,7 @@ apps/
   _common.py                ctx_of(vm), Pad, Farben, Waveforms, make_screen (Prefix "_" = keine App)
   synth.py snake.py pong.py dice.py leds.py clock.py selftest.py settings.py
 settings.json               wird automatisch angelegt (waveform/octave/volume)
-songs/                      WAV-Songs (SD lazy: /sd/songs, sonst interner Flash)
+songs/                      WAV-Songs im internen Flash (SD ist deaktiviert, s. README)
 ```
 
 ## Bibliotheken (circup)
@@ -81,12 +81,14 @@ Nach Splash/Back wird auf Tasten-losgelassen gewartet (kein Phantom-Launch).
 In jeder App: **L 1 Sekunde halten** = zurueck zum Desktop (`vm.back()`), Desktop baut sich
 mit Sweep-Animation neu auf.
 
-## SD-Karte
+## SD-Karte: AUS (absichtlich)
 
-Mount **2 Sekunden nach Boot** (Desktop laeuft schon, Display refresht weiter in jedem Frame)
-und zusaetzlich lazy bei Bedarf (`ensure_sd()`), Retry bis Erfolg – `sd_done` erst bei Erfolg,
-damit Apps die Karte sicher lesen (`/sd/songs/*.wav`), sonst Fallback interner Flash (`songs/`).
-Status (SD/FLASH) steht in der App-Beschreibung und im Selftest.
+Die SD-Karte haengt am TFT-Modul auf **SPI0 – derselbe Bus wie das Display**. Ohne gesteckte
+Karte blockiert der `sdcardio`-Probe den Bus, der Display-Refresh haengt -> **schwarzer/
+freeze-Screen**. Deshalb: `SD_ENABLED = False` in `picoware/system/storage.py` – SD wird
+**niemals angefasst**, `ensure_sd()` liefert sofort `songs/` (interner Flash) zurueck.
+Songs liegen in `songs/` auf CIRCUITPY. Wer SD trotzdem will: `SD_ENABLED = True` setzen
+UND Karte stecken (sonst Freeze!) -> `/sd/songs`.
 
 App `synth`:
 - **PLAY-Modus, 12 Tasten (chromatische Oktave):**
@@ -108,9 +110,8 @@ bei Display-Fehler bootet das Geraet trotzdem weiter und meldet alles im REPL.
 
 ## Songs
 
-microSD (FAT32) in den Slot des TFT-Moduls -> `/sd/songs/*.wav`; ohne SD: `songs/` im internen
-Flash. SD wird **nicht beim Boot** angefasst (RP2040: SD auf SPI0 kann den Display-Refresh
-stoeren), sondern erst wenn eine App Songs braucht (`ensure_sd()`). 16-bit PCM, 22050 Hz, mono:
+WAV-Dateien in `songs/` auf dem internen Flash (CIRCUITPY) – SD siehe oben (deaktiviert).
+16-bit PCM, 22050 Hz, mono:
 
 ```
 ffmpeg -i input.mp3 -ar 22050 -ac 1 -c:a pcm_s16le output.wav

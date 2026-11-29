@@ -16,7 +16,6 @@ TITLE_TEXT = "SPRIGWARE"
 MINI = 20
 MINI_GAP = 24
 BIG = 48
-SD_DELAY = 2.0
 
 ICONS = {
     "synth": [
@@ -390,7 +389,7 @@ def build_carousel(vm):
         "frame": frame, "name_lb": name_lb, "desc": desc, "acc": acc,
         "fps": fps, "hb": hb, "clock": clock, "scan": scan,
         "mode": "carousel", "menu": None, "t0": time.monotonic(), "src": src,
-        "anim": None, "sd_tried": False,
+        "anim": None,
     })
     _paint(vm, 0.0)
     try:
@@ -498,12 +497,6 @@ def run(vm):
         screen_refresh(display)
         return
     n = len(names)
-    if not S.get("sd_tried") and t - S["t0"] > SD_DELAY:
-        S["sd_tried"] = True
-        try:
-            storage_mod.ensure_sd()
-        except Exception as e:
-            print("SD mount Fehler:", repr(e))
     if S["mode"] == "carousel":
         if "A" in edges or "W" in edges:
             S["sel"] = (S["sel"] - 1) % n
