@@ -172,22 +172,24 @@ class App:
         midi = int(midi) % 128
         if midi in self.active:
             self.note_off(midi)
-        if self.synth is None:
-            self.highlight(midi, True)
-            return
-        if self.audio_start is not None:
-            self.audio_start()
-        amp = max(0.05, vel / 127.0) * 0.6
         notes = []
-        for detune in (0.0, 0.004):
-            n = synthio.Note(
-                frequency=mtof(midi) * (2.0 ** (detune / 12.0)),
-                envelope=self.make_envelope(),
-                waveform=WAVEFORMS[self.wf_idx][1],
-                amplitude=amp,
-            )
-            self.synth.press(n)
-            notes.append(n)
+        if self.synth is not None:
+            try:
+                if self.audio_start is not None:
+                    self.audio_start()
+                amp = max(0.05, vel / 127.0) * 0.6
+                for detune in (0.0, 0.004):
+                    n = synthio.Note(
+                        frequency=mtof(midi) * (2.0 ** (detune / 12.0)),
+                        envelope=self.make_envelope(),
+                        waveform=WAVEFORMS[self.wf_idx][1],
+                        amplitude=amp,
+                    )
+                    self.synth.press(n)
+                    notes.append(n)
+            except Exception:
+                traceback.print_exc()
+                print("note_on Fehler bei midi", midi)
         self.active[midi] = notes
         if source is not None:
             self.btn_note[midi] = source
@@ -318,9 +320,19 @@ class App:
 
 def run(ctx):
     a = App(ctx)
+    errs = 0
     while True:
-        if a.frame():
-            break
+        try:
+            if a.frame():
+                break
+            errs = 0
+        except Exception:
+            traceback.print_exc()
+            errs += 1
+            if errs > 50:
+                print("zu viele Fehler, App wird beendet")
+                break
+            time.sleep(0.05)
         time.sleep(0.002)
     try:
         a.cleanup()

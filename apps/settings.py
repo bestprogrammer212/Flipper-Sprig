@@ -122,9 +122,19 @@ class App:
 
 def run(ctx):
     a = App(ctx)
+    errs = 0
     while True:
-        if a.frame():
-            break
+        try:
+            if a.frame():
+                break
+            errs = 0
+        except Exception:
+            traceback.print_exc()
+            errs += 1
+            if errs > 50:
+                print("zu viele Fehler, App wird beendet")
+                break
+            time.sleep(0.05)
         time.sleep(0.002)
     try:
         a.cleanup()

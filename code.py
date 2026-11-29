@@ -38,14 +38,14 @@ BUTTON_PINS = {
     "L": _pin("BUTTON_L", board.GP15),
 }
 
-C_BG = 0x0C0500
-C_PANEL = 0x1E0F00
-C_TEXT = 0xFFB000
-C_DIM = 0x8A5A00
-C_ACCENT = 0xFFD060
-C_ON = 0xFFC040
-C_SEL = 0x5A3800
-C_BAD = 0xFF3020
+C_BG = 0x120400
+C_PANEL = 0x2A1000
+C_TEXT = 0xFF8000
+C_DIM = 0x995A00
+C_ACCENT = 0xFFAA40
+C_ON = 0xFFB050
+C_SEL = 0x6B3200
+C_BAD = 0xFF2020
 
 APP_DIR = "apps"
 SONGS_DIR = "songs"
@@ -596,30 +596,32 @@ def build_carousel(names, sel):
         g.append(sc)
     S.clear()
     S.update({
-        "group": g, "names": names, "sel": sel, "sel_float": float(sel), "big_idx": -1,
+        "group": g, "names": names, "pos": float(sel), "big_idx": -1,
         "minis": minis, "big_tg": big, "big_pal": big_pal, "big_bmps": big_bmps,
         "name_lb": name_lb, "desc": desc,
         "acc": acc, "fps": fps, "hb": hb2, "clock": clock, "mode": "carousel",
         "list_rows": None, "list_bar": None, "list_sel": 0, "list_off": 0,
         "t0": time.monotonic(), "anim": None,
     })
-    paint(sel)
+    paint(float(sel))
     display.root_group = g
     screen_refresh(display)
 
 
-def paint(sel_float):
+def paint(pos):
     names = S["names"]
     n = len(names)
     if not n:
         return
-    sel = int(round(sel_float)) % n
+    sel = int(round(pos)) % n
     for i, tg in enumerate(S["minis"]):
-        off = abs(i - sel_float)
-        on = off < 0.5
+        off = (i - pos) % n
+        if off > n / 2:
+            off -= n
+        on = abs(off) < 0.5
         tg.pixel_shader[0] = C_SEL if on else C_PANEL
         tg.pixel_shader[1] = C_ACCENT if on else C_DIM
-        tg.x = 70 + (i - sel_float) * MINI_GAP
+        tg.x = 70 + off * MINI_GAP
         tg.y = 102
     if S["big_idx"] != sel:
         S["big_idx"] = sel
@@ -632,6 +634,7 @@ def paint(sel_float):
         tg = make_tilegrid(S["big_bmps"][name], S["big_pal"], x=(WIDTH - BIG) // 2, y=22)
         g.append(tg)
         S["big_tg"] = tg
+    S["big_tg"].x = (WIDTH - BIG) // 2 + int((pos - round(pos)) * MINI_GAP * 0.5)
     title, d = app_info(names[sel])
     S["name_lb"].text = title[:12].upper()
     S["name_lb"].x = max(2, (WIDTH - 12 * len(S["name_lb"].text)) // 2)
@@ -715,7 +718,7 @@ def show_error(msg):
 
         g = displayio.Group()
         pal = displayio.Palette(1)
-        pal[0] = 0x2A0500
+        pal[0] = 0x300800
         bmp = displayio.Bitmap(WIDTH, 20, 1)
         bmp.fill(0)
         g.append(make_tilegrid(bmp, pal, x=0, y=50))
@@ -785,17 +788,14 @@ def menu_loop():
             n = len(names)
             if n and S["mode"] == "carousel":
                 if "A" in edges or "W" in edges:
-                    sel = (sel - 1) % n
-                    S["anim"] = {"from": S["sel_float"], "to": sel, "t0": t}
+                    S["anim"] = {"from": S["pos"], "to": S["pos"] - 1, "t0": t}
                 elif "D" in edges or "S" in edges:
-                    sel = (sel + 1) % n
-                    S["anim"] = {"from": S["sel_float"], "to": sel, "t0": t}
-                S["sel"] = sel
+                    S["anim"] = {"from": S["pos"], "to": S["pos"] + 1, "t0": t}
                 if "I" in edges:
                     if led_r is not None:
                         led_r.duty_cycle = 65535
                     launch_fx()
-                    name = names[int(round(S["sel_float"])) % n]
+                    name = names[int(round(S["pos"])) % n]
                     print("starte App:", name)
                     try:
                         load_app(name).run(ctx)
@@ -810,7 +810,7 @@ def menu_loop():
                     gc.collect()
                     if led_r is not None:
                         led_r.duty_cycle = 1200
-                    build_carousel(names, sel)
+                    build_carousel(names, int(round(S["pos"])) % n)
                     if not first:
                         sweep(S["group"], color=C_SEL, h=8, step=22, delay=0.01)
                     first = False
@@ -818,7 +818,7 @@ def menu_loop():
                     wait_release(0.5)
                     continue
                 if "K" in edges:
-                    build_list(names, sel)
+                    build_list(names, int(round(S["pos"])) % n)
                     continue
             elif n and S["mode"] == "list":
                 if "W" in edges or "A" in edges:
@@ -830,7 +830,6 @@ def menu_loop():
                 if "L" in edges:
                     build_carousel(names, S["list_sel"])
                     continue
-                sel = S["list_sel"]
                 if "I" in edges:
                     if led_r is not None:
                         led_r.duty_cycle = 65535
@@ -850,24 +849,24 @@ def menu_loop():
                     gc.collect()
                     if led_r is not None:
                         led_r.duty_cycle = 1200
-                    build_carousel(names, sel)
+                    build_carousel(names, S["list_sel"])
                     sweep(S["group"], color=C_SEL, h=8, step=22, delay=0.01)
                     pad = Pad(buttons)
                     wait_release(0.5)
                     continue
                 if "K" in edges:
-                    build_carousel(names, sel)
+                    build_carousel(names, S["list_sel"])
                     continue
             anim = S.get("anim")
             if anim is not None:
                 p = (t - anim["t0"]) / 0.15
                 if p >= 1.0:
-                    S["sel_float"] = float(anim["to"])
+                    S["pos"] = float(anim["to"])
                     S.pop("anim", None)
                 else:
-                    S["sel_float"] = anim["from"] + (anim["to"] - anim["from"]) * ease_out(p)
+                    S["pos"] = anim["from"] + (anim["to"] - anim["from"]) * ease_out(p)
             if S["mode"] == "carousel":
-                paint(S["sel_float"])
+                paint(S["pos"])
             acc = S.get("acc")
             if acc is not None:
                 acc.x = 2 + int((t * 60) % (WIDTH - 12))

@@ -1,4 +1,4 @@
-# Sprigware – Amber CRT Hacker-Firmware fuer Hack Club Sprig (RP2040, CircuitPython)
+# Sprigware – Orange CRT Hacker-Firmware fuer Hack Club Sprig (RP2040, CircuitPython)
 
 Komplett neu aufgebaut. Display-Init folgt der offiziellen CircuitPython-Board-Definition
 (`hack_club_sprig`): auf dem offiziellen Sprig-UF2 ist `board.DISPLAY` bereits von der
@@ -50,9 +50,14 @@ sdcardio-Probe den Bus -> schwarzer Screen). Songs kommen aus `songs/` im Flash.
 
 ## Bedienung
 
-Amber CRT Hacker-UI mit Scanline-Overlay. Boot: `//SPRIGWARE` + Fortschrittsbalken,
+Synth-Haertung: `note_on` ist komplett try/except-gekapselt – selbst wenn der Audio-Pfad
+(I2S/press) auf der 1. Note fehlschlaegt, stuerzt die App nicht ab (visuelles Feedback bleibt,
+Fehler im REPL); der run()-Wrapper aller Apps fängt Frame-Fehler ab (max. 50, dann sauberer Exit).
+
+Orange CRT Hacker-UI (0xFF8000) mit Scanline-Overlay. Boot: `//SPRIGWARE` + Fortschrittsbalken,
 danach Splash-Animation. Launcher = **Karussell**: ausgewaehlte App als grosses 48x48
-Pixel-Icon in der Mitte, unten horizontal scrollende Mini-Leiste.
+Pixel-Icon in der Mitte (Parallax beim Scrollen), unten **nahtlos zirkulaer scrollende**
+Mini-Leiste (unendlich in beide Richtungen).
 **A/D** (oder W/S) blaettert (ease_out-Animation), **I** startet (Flash + Sweep-Animation),
 **K** = Listenansicht (scrollt bei mehr als 6 Apps mit). Header: Titel + Scanner + Uptime-Uhr + FPS + Cursor.
 In jeder App: **L 1 Sekunde halten** = zurueck zum Launcher.
