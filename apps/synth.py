@@ -36,7 +36,7 @@ LEFT_BUTTONS = ["W", "A", "S", "D"]   # left: C C# D D#
 RIGHT_BUTTONS = ["I", "J", "K"]       # I: +4 (E F F# G)  K: +8 (G# A A# H)  J: chords
 
 TITLE = "Synth"
-DESC = "WASD: C C# D D# | I:+4 | K:+8 (root A) | J+key: chord (type in Settings), tap L=EDIT, hold L=exit"
+DESC = "WASD: C C# D D# | I:+4 | K:+8 | J: chord | tap L=EDIT (OCT/WAVE/CHORD/VOL), hold L=exit"
 SC_W, SC_H = 156, 30
 SC_X, SC_Y = 2, 38
 KEY_Y = 86
@@ -65,6 +65,7 @@ class App:
         self.chorus = bool(self.settings.get("chorus", 1))
         self.chord_idx = int(self.settings.get("chord", 0)) % len(CHORD_INTERVALS)
         self.chord_iv = CHORD_INTERVALS[self.chord_idx]
+        self.edit_sel = 0
         self.g = displayio.Group()
         display.root_group = self.g
         bg_pal = displayio.Palette(1)
@@ -151,9 +152,14 @@ class App:
         return synthio.Envelope(attack_time=0.01, decay_time=0.12, sustain_level=0.65, release_time=0.35)
 
     def refresh_info(self):
-        mode_txt = "PLAY" if self.mode_play else "EDIT"
         song_txt = (" " + self.song_name) if self.song_name else ""
-        self.info_label.text = ("%s OCT%d %s %s%s" % (WAVEFORMS[self.wf_idx][0], self.octave, mode_txt, CHORD_NAMES[self.chord_idx], song_txt))[:26]
+        if self.mode_play:
+            txt = "%s OCT%d PLAY %s" % (WAVEFORMS[self.wf_idx][0], self.octave, CHORD_NAMES[self.chord_idx])
+        else:
+            rows = ("OCT", "WAVE", "CHORD", "VOL")
+            vals = ("%d" % self.octave, WAVEFORMS[self.wf_idx][0], CHORD_NAMES[self.chord_idx], "%d%%" % int(self.volume * 100))
+            txt = "EDIT %s=%s" % (rows[self.edit_sel], vals[self.edit_sel])
+        self.info_label.text = (txt + song_txt)[:26]
 
     def refresh_status(self):
         src = "SD" if self.songs_dir.startswith("/sd") else "FLASH"
@@ -287,19 +293,25 @@ class App:
                 if midi not in want and self.btn_note.get(midi) is not None:
                     self.note_off(midi)
         else:
+            # EDIT: alle Synth-Einstellungen hier (nicht in Settings-App)
             if "W" in edges:
-                self.octave = max(1, self.octave - 1)
-                self.build_piano(self.base_midi())
-                self.save()
+                self.edit_sel = (self.edit_sel - 1) % 4
             if "S" in edges:
-                self.octave = min(7, self.octave + 1)
-                self.build_piano(self.base_midi())
-                self.save()
-            if "A" in edges:
-                self.wf_idx = (self.wf_idx - 1) % len(WAVEFORMS)
-                self.save()
-            if "D" in edges:
-                self.wf_idx = (self.wf_idx + 1) % len(WAVEFORMS)
+                self.edit_sel = (self.edit_sel + 1) % 4
+            if "A" in edges or "D" in edges:
+                d = 1 if "D" in edges else -1
+                if self.edit_sel == 0:
+                    self.octave = max(1, min(7, self.octave + d))
+                    self.build_piano(self.base_midi())
+                elif self.edit_sel == 1:
+                    self.wf_idx = (self.wf_idx + d) % len(WAVEFORMS)
+                elif self.edit_sel == 2:
+                    self.chord_idx = (self.chord_idx + d) % len(CHORD_INTERVALS)
+                    self.chord_iv = CHORD_INTERVALS[self.chord_idx]
+                else:
+                    self.volume = max(0.0, min(1.0, round(self.volume + d * 0.05, 2)))
+                    if self.mixer is not None:
+                        self.mixer.voice[0].level = self.volume
                 self.save()
             if self.songs:
                 if "I" in edges:
