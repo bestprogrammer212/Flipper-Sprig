@@ -168,6 +168,11 @@ class ViewManager:
             self.input_manager.poll()
         except Exception as e:
             print("input Fehler:", repr(e))
+        if self._current_view is None or not self._current_view.active:
+            d = self.get_view("desktop_view")
+            if d is not None and self._current_view is not d:
+                self._current_view = d
+                d.start(self)
         cur = self._current_view
         if cur is not None and cur.active:
             cur.run(self)

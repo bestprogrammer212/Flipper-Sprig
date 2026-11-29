@@ -57,11 +57,15 @@ CircuitPython-UF2 fuer RP2040 zuerst flashen (circuitpython.org), dann die Libs 
 
 ## Bedienung
 
-Desktop (Flipper-Style Icon-Grid, 4x2 Kacheln):
-**W/A/S/D** = navigieren, **I** = App starten, **K** = Grid/Listenansicht umschalten.
-Oben rechts: FPS + Heartbeat; unten: App-Beschreibung. Splash-Animation beim ersten Start.
+Desktop (Flipper-Zero-Style Icon-Grid, 4x2 Kacheln mit Pixel-Icons):
+**W/A/S/D** = navigieren (Selektionsrahmen animiert per ease_out), **I** = App starten
+(mit Launch-Animation: Kachel flash + Sweep-Balken), **K** = Grid/Listenansicht umschalten
+(Liste mit gleitendem Selektionsbalken).
+Header: SPRIGWARE + Scanner + Uptime-Uhr + FPS + Heartbeat; unten: App-Beschreibung.
+Splash-Animation ("SPRIGWARE" faellt ein + Unterstrich) beim ersten Start; Taste waehrend
+Splash bricht sie ab. Nach Splash/Back wird auf Tasten-losgelassen gewartet (kein Phantom-Launch).
 In jeder App: **L 1 Sekunde halten** = zurueck zum Desktop (picoware-Protokoll: App ruft
-`view_manager.back()` auf).
+`view_manager.back()` auf, Desktop wird mit Sweep-Animation neu aufgebaut).
 
 App `synth`:
 - **PLAY-Modus, 12 Tasten (chromatische Oktave):**

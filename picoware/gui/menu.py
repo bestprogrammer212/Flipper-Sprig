@@ -37,6 +37,7 @@ class Menu:
         bar_bmp = displayio.Bitmap(WIDTH - 4, ROW_H, 1)
         bar_bmp.fill(0)
         self.bar = make_tilegrid(bar_bmp, bar_pal, x=2, y=y)
+        self.bar_target = y
         self.group.append(self.bar)
         self.row_labels = []
         for i in range(MAX_ROWS):
@@ -86,4 +87,13 @@ class Menu:
             else:
                 lb.text = ""
         if n:
-            self.bar.y = self.y + self._sel * ROW_H
+            self.bar_target = self.y + self._sel * ROW_H
+            self.bar.y = self.bar_target
+
+    def update(self):
+        if self.bar.y != self.bar_target:
+            diff = self.bar_target - self.bar.y
+            step = max(1, abs(diff) // 3) * (1 if diff > 0 else -1)
+            self.bar.y += step
+            if abs(self.bar_target - self.bar.y) <= 1:
+                self.bar.y = self.bar_target

@@ -26,7 +26,7 @@ def init_leds():
 class Pad:
     def __init__(self, buttons):
         self.buttons = buttons
-        self.prev = set()
+        self.prev = {n for n, d in buttons.items() if not d.value}
         self.last = {}
         self.l_down = -1.0
 
