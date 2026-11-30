@@ -20,6 +20,10 @@ apps/leds.py       LED-Steuerung (GP4/GP28 PWM)
 apps/clock.py      Uptime-Uhr
 apps/selftest.py   Hardware-Check + Piep
 apps/settings.py   Waveform/Oktave/Volume speichern (settings.json)
+apps/lichess.py    Lichess Board API (nur Pico W mit WLAN): Seek / Challenge / Events, 8-Bit-Brett chess.com-gruen
+apps/_net.py       Config (TOKEN, WIFI_SSID, WIFI_PASSWORD) + WLAN + HTTPS + NDJSON-Stream (Prefix "_" = keine App)
+apps/_chess.py     Schachlogik: FEN, legale Zuege, UCI/SAN
+apps/_pieces.py    16x16 8-Bit-Figuren-Sprites
 settings.json      wird automatisch angelegt
 songs/             WAV-Songs im internen Flash (16-bit PCM, 22050 Hz, mono)
 ```
@@ -81,6 +85,22 @@ lazy gestartet. Speicher-Hygiene gegen Absturz nach laengerer Zeit: Scanline-Bit
 Big-Icons werden nur einmal allokiert und wiederverwendet, gc.collect() alle 2 s + nach
 jedem App-Wechsel, Menu-Loop fängt Fehler ab und baut den Launcher neu auf. Boot-Steps sind einzeln try/except-gekapselt – bei Display-Fehler bootet das
 Geraet weiter und meldet alles im REPL.
+
+## Lichess-App (nur Pico W / RP2040 mit WLAN)
+
+Spielt echte Lichess-Partien ueber die **Board API** (Menschen-Account, Scope `board:play`), direkt vom Geraet ohne eigenen Server.
+
+**Config in `apps/_net.py` (oben eintragen):**
+- `TOKEN` = Personal Access Token von https://lichess.org/account/oauth/token mit Scope **board:play**
+- `WIFI_SSID` / `WIFI_PASSWORD` = WLAN-Zugangsdaten
+
+Keine zusaetzlichen circup-Bibliotheken noetig (`wifi`, `socketpool`, `ssl` sind im Pico-W-CircuitPython-Build integriert). HTTPS + NDJSON-Streams laufen ueber einen eigenen minimalen HTTP-Client in `_net.py` (chunked decoding, Read-Timeout, Reconnect mit Backoff, max. ~1 Request/s fuer Nicht-Stream-Requests).
+
+**Bedienung:** W/S/A/D = Cursor ueber das Brett, **I** = Figur waehlen / Zug ausfuehren (bei Umwandlung oeffnet sich ein Dialog: A/D Figur, I senden, J abbrechen), **J** = Auswahl aufheben / abbrechen, **K** = Menue (Aufgeben [2x I], Remis anbieten/annehmen/ablehnen, Ruecknahme anbieten/annehmen/ablehnen, Sieg fordern bei gegnerischem Zeitueber, Brett drehen), **L 1s halten** = App verlassen ( Partie laeuft auf lichess.org weiter).
+
+**Lobby:** Zeitkontrolle waehlen (10+0, 10+5, 15+10, 30+0, 30+20 - fuer Seek sind nur Rapid/Classical erlaubt) + I = Suche starten (J = abbrechen), `Challenge...` = Gegner per Name herausfordern, `Events warten` = eingehende Herausforderungen annehmen (I) / ablehnen (J).
+
+Brett: eigene Farbe unten, letzte Zug-Highlight, legale Ziele als Punkte/Ringe, Schach = roter King-Feld-Flash, Uhren laufen lokal weiter und syncen bei jedem gameState, Reconnect bei Stream-Abbruch mit Backoff (neues gameFull = kompletter Resync). Design: chess.com-gruen (#EEEED2/#769656) mit 16x16 8-Bit-Sprites auf 8bpp-Bitmap, rechte Seite = Uhren/Namen/Status.
 
 ## Neue App
 
